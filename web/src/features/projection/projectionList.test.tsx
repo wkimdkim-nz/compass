@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { fakeApi } from "../../test/fakeApi";
 import { renderApp } from "../../test/renderApp";
@@ -107,6 +107,101 @@ describe("the My projections page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be loaded/i);
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
     expect(screen.queryByText(/no saved projections yet/i)).not.toBeInTheDocument();
+  });
+
+  it("asks before deleting, opening on Keep it, and Keep it, Escape or the dimmed page each leave the entry", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection({ updatedAt: "2026-11-21T09:00:00Z", only: ["bear", "bull"] });
+    renderApp("/projections");
+    const user = userEvent.setup();
+    const [entry] = await entries();
+    const deleteButton = within(entry).getByRole("button", { name: /delete/i });
+
+    await user.click(deleteButton);
+    const dialog = await screen.findByRole("dialog", { name: "Delete your projection for AAPL?" });
+    expect(dialog).toHaveTextContent(/Apple Inc\./);
+    expect(dialog).toHaveTextContent("Bear, Bull");
+    expect(dialog).toHaveTextContent("21 Nov 2026");
+    expect(dialog).toHaveTextContent(/no undo/i);
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleteButton).toHaveFocus();
+
+    await user.click(deleteButton);
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(deleteButton);
+    await user.click((await screen.findByRole("dialog")).parentElement!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(await entries()).toHaveLength(1);
+    expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(0);
+  });
+
+  it("deletes on confirming, says so in the toast, and leaves no copy of it on the calculator or the landing page", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    fakeApi.seedProjection({ company: { ticker: "COST", companyName: "Costco Wholesale Corp" } });
+    renderApp("/projections/AAPL");
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: /update projection/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "My projections" }));
+
+    const [aapl] = (await entries()).filter((entry) => entry.textContent?.includes("AAPL"));
+    await user.click(within(aapl).getByRole("button", { name: /delete/i }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("status", { name: /notifications/i })).toHaveTextContent("Deleted your projection for AAPL.");
+    await waitFor(async () => expect(await entries()).toHaveLength(1));
+    expect(screen.queryByText(/apple inc\./i)).not.toBeInTheDocument();
+    expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(1);
+
+    await user.click(screen.getByRole("link", { name: /compass/i }));
+    const yours = await screen.findByRole("table", { name: /your projections/i });
+    expect(yours).not.toHaveTextContent("AAPL");
+    await user.type(screen.getByRole("textbox", { name: /ticker/i }), "AAPL");
+    await user.click(screen.getByRole("button", { name: /project/i }));
+    expect(await screen.findByRole("button", { name: /save projection/i })).toBeInTheDocument();
+  });
+
+  it("cannot be dismissed while the delete is under way, so its answer is never shown on a closed dialog", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    fakeApi.holdDeleteResponsesFor(200);
+    renderApp("/projections");
+    const user = userEvent.setup();
+    const [entry] = await entries();
+
+    await user.click(within(entry).getByRole("button", { name: /delete/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.keyboard("{Escape}");
+    await user.click(dialog.parentElement!);
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toBeDisabled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("status", { name: /notifications/i })).toHaveTextContent("Deleted your projection for AAPL.");
+  });
+
+  it("says in the dialog, and not in a toast, when the delete fails", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    fakeApi.failProjectionDelete();
+    renderApp("/projections");
+    const user = userEvent.setup();
+    const [entry] = await entries();
+
+    await user.click(within(entry).getByRole("button", { name: /delete/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/could not be deleted/i);
+    expect(screen.getByRole("status", { name: /notifications/i })).toBeEmptyDOMElement();
+    expect(await entries()).toHaveLength(1);
   });
 
   it("sends a signed-out visitor through sign in and back to the list", async () => {

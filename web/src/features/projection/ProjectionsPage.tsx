@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { calculatorPath, TICKER_BOX_PATH } from "../../app/paths";
+import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { printDate } from "./dates";
-import { useListProjectionsQuery } from "./projectionApi";
+import { useListProjectionsQuery, type ProjectionSummary } from "./projectionApi";
 import { scenarioTitles } from "./projectionForm";
 
 export function ProjectionsPage() {
   const { data: projections, isLoading, isError, refetch } = useListProjectionsQuery();
+  const [deleting, setDeleting] = useState<ProjectionSummary | null>(null);
 
   return (
     <main>
@@ -40,14 +43,25 @@ export function ProjectionsPage() {
               </div>
               <div className="projection-line text-sm">
                 <span className="text-ink-2">{scenarioTitles(projection.scenarios)}</span>
-                <Link to={calculatorPath(projection.ticker)} aria-label={`Open ${projection.ticker}`}>
-                  Open
-                </Link>
+                <span className="flex gap-4">
+                  <Link to={calculatorPath(projection.ticker)} aria-label={`Open ${projection.ticker}`}>
+                    Open
+                  </Link>
+                  <button
+                    type="button"
+                    className="link"
+                    aria-label={`Delete ${projection.ticker}`}
+                    onClick={() => setDeleting(projection)}
+                  >
+                    Delete
+                  </button>
+                </span>
               </div>
             </li>
           ))}
         </ol>
       )}
+      {deleting && <ConfirmDeleteDialog projection={deleting} onClose={() => setDeleting(null)} />}
     </main>
   );
 }

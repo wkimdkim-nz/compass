@@ -114,6 +114,11 @@ export const projectionApi = api.injectEndpoints({
       query: (body) => ({ url: `/projections/${encodeURIComponent(body.ticker)}`, method: "PUT", body }),
       invalidatesTags: ["Projection"],
     }),
+
+    deleteProjection: build.mutation<void, string>({
+      query: (ticker) => ({ url: `/projections/${encodeURIComponent(ticker)}`, method: "DELETE" }),
+      invalidatesTags: ["Projection"],
+    }),
   }),
 });
 
@@ -123,4 +128,5 @@ export const {
   useGetProjectionQuery,
   useCreateProjectionMutation,
   useReplaceProjectionMutation,
+  useDeleteProjectionMutation,
 } = projectionApi;

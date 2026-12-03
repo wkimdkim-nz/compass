@@ -155,7 +155,7 @@ Fonts.
 
 How the app tells the user an action worked, or did not:
 
-- **Confirmations use the toast.** An action that worked (Save, Update, and later Delete) says so in
+- **Confirmations use the toast.** An action that worked (Save, Update, Delete) says so in
   one toast: "Saved your projection for AAPL." A feature confirms by dispatching `showToast(text)`
   (`web/src/app/toast.ts`); it does not invent a banner or message of its own.
 - **Errors stay inline**, as a statement note beside the form that failed, and stay there until the
@@ -210,7 +210,13 @@ a ledger rather than a table.
   name in the caption size with its ticker beside it in the secondary ink, the whole a link to the
   calculator, and "Saved {date}" set right. A long name wraps, breaking inside a word if it must;
   the date never wraps or leaves the page. The second line is the Scenarios saved, "Bear, Base,
-  Bull" in the secondary ink, and **Open** set right.
+  Bull" in the secondary ink, and **Open** and **Delete** set right, Delete a link-styled button.
+- **Delete asks first**, in the same dialog shell as the Update confirmation: "Delete your
+  projection for AAPL?", a body naming the Scenarios, the company and the saved date and saying
+  there is no undo, then **Keep it** (focused on opening) and **Delete**. While the delete is
+  under way neither button, Escape nor the dimmed page closes it. Done, the entry goes and the
+  toast says "Deleted your projection for AAPL."; a failure stays as a statement note in the
+  dialog.
 - **A note under the heading** says that opening one fetches today's filed figures and that only
   the assumptions are stored.
 - **Empty:** "No saved projections yet." with a link to the landing page's ticker box, which takes
