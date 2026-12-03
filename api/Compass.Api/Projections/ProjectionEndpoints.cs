@@ -54,7 +54,7 @@ public sealed record ProjectionSummaryResponse(
     DateTimeOffset UpdatedAt);
 
 /// <summary>
-/// Listing, saving, replacing and loading a projection (ADR 0004, amended). Create and replace are two
+/// Listing, saving, replacing, loading and deleting a projection (ADR 0004, amended). Create and replace are two
 /// verbs so that a client which skipped the confirmation cannot overwrite silently. Every query is
 /// filtered by the caller's user id, so another user's projection is a 404 like one that is not there.
 /// </summary>
@@ -167,16 +167,26 @@ public static class ProjectionEndpoints
                 unavailable));
         });
 
+        // A hard delete: the scenarios go with it by the foreign key's cascade, and nothing is kept to restore.
+        projections.MapDelete("/{ticker}", async (string ticker, ClaimsPrincipal caller, AppDbContext db, CancellationToken cancellationToken) =>
+        {
+            var deleted = await db.Projections.OwnedBy(caller, ticker).ExecuteDeleteAsync(cancellationToken);
+
+            return deleted == 0 ? NoProjection(ticker) : Results.NoContent();
+        });
+
         return routes;
     }
 
-    private static Task<Projection?> FindOwnAsync(this AppDbContext db, ClaimsPrincipal caller, string ticker, CancellationToken cancellationToken)
+    private static Task<Projection?> FindOwnAsync(this AppDbContext db, ClaimsPrincipal caller, string ticker, CancellationToken cancellationToken) =>
+        db.Projections.OwnedBy(caller, ticker).Include(p => p.Scenarios).SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>The caller's projection for the ticker, however it was typed: none at all when another user has one.</summary>
+    private static IQueryable<Projection> OwnedBy(this IQueryable<Projection> projections, ClaimsPrincipal caller, string ticker)
     {
         var userId = caller.UserId();
         var normalised = Projection.NormaliseTicker(ticker);
-        return db.Projections
-            .Include(p => p.Scenarios)
-            .SingleOrDefaultAsync(p => p.UserId == userId && p.Ticker == normalised, cancellationToken);
+        return projections.Where(p => p.UserId == userId && p.Ticker == normalised);
     }
 
     private static IResult NoProjection(string ticker) => Results.Problem(

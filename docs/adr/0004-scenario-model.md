@@ -1,6 +1,6 @@
 # ADR 0004 — Projections hold Bear/Base/Bull scenarios; snapshot vs. live inputs
 
-**Status:** Accepted (amended 2026-09-17, 2026-09-20, 2026-09-21 and 2026-11-24)
+**Status:** Accepted (amended 2026-09-17, 2026-09-20, 2026-09-21, 2026-11-24 and 2026-12-04)
 **Date:** 2026-07-01
 
 ## Context
@@ -128,3 +128,11 @@ Persistence rule (single model, since FMP is in iteration 1):
 > fifty projections as with one, and a provider being down never hides what a user has saved.
 > Base facts and outputs stay where point 2 of the first amendment put them, behind opening a
 > projection. No schema change.
+
+> **Amended 2026-12-04 (Delete, #104).** **`DELETE /api/projections/{ticker}` deletes the caller's
+> projection for that ticker**: a 204, or a 404 when the caller has none, including when another
+> user has one, as `GET /{ticker}` answers. The ticker is matched normalised, as on the other
+> routes. It is a **hard delete**: the projection's row goes, its scenarios with it by the foreign
+> key's cascade, and there is no soft delete, archive or undo, so a later `POST` for the ticker
+> creates afresh. Like the other state-changing routes it takes no antiforgery token: the session
+> cookie's `SameSite=Lax` is the defence (ADR 0007). No schema change.

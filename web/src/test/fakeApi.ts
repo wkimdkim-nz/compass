@@ -38,12 +38,15 @@ type State = {
   saveDelay: number;
   /** Milliseconds to hold every list's answer. */
   listDelay: number;
+  /** Milliseconds to hold every delete's answer. */
+  deleteDelay: number;
   projections: SavedProjection[];
   /** Every create and replace body, oldest first. */
   saves: SaveProjectionRequest[];
   fundamentalsDown: boolean;
   quoteDown: boolean;
   listDown: boolean;
+  deleteDown: boolean;
   /** Outputs every save answers with, in place of computing them. */
   saveOutputs: ProjectionOutputs | null;
 };
@@ -55,11 +58,13 @@ const freshState = (): State => ({
   meDelay: 0,
   saveDelay: 0,
   listDelay: 0,
+  deleteDelay: 0,
   projections: [],
   saves: [],
   fundamentalsDown: false,
   quoteDown: false,
   listDown: false,
+  deleteDown: false,
   saveOutputs: null,
 });
 let state = freshState();
@@ -227,6 +232,17 @@ const handlers = [
     return HttpResponse.json(savedResponse(projection, body));
   }),
 
+  http.delete("/api/projections/:ticker", async ({ request, params }) => {
+    count(request);
+    if (state.deleteDelay) await delay(state.deleteDelay);
+    if (!state.session) return unauthorized();
+    if (state.deleteDown) return problem(503, "Service Unavailable");
+    const projection = findOwn(String(params.ticker));
+    if (!projection) return problem(404, "Not Found", { detail: "You have no saved projection for that ticker." });
+    state.projections = state.projections.filter((p) => p !== projection);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get("/api/auth/me", async ({ request }) => {
     count(request);
     if (state.meDelay) await delay(state.meDelay);
@@ -296,6 +312,10 @@ export const fakeApi = {
     state.listDelay = ms;
   },
 
+  holdDeleteResponsesFor(ms: number) {
+    state.deleteDelay = ms;
+  },
+
   /** The fundamentals source is down: every known ticker's lookup is a 503. */
   failFundamentals(down = true) {
     state.fundamentalsDown = down;
@@ -334,6 +354,11 @@ export const fakeApi = {
   /** The list route answers 503, as when the database cannot be reached. */
   failProjectionList() {
     state.listDown = true;
+  },
+
+  /** The delete route answers 503, as when the database cannot be reached. */
+  failProjectionDelete() {
+    state.deleteDown = true;
   },
 
   /** Every save answers with these outputs, so a test can tell the server's figures from the preview's. */
