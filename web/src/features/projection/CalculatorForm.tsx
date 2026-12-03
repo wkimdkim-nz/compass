@@ -5,14 +5,16 @@ import { PROJECTIONS_PATH } from "../../app/paths";
 import { GuideHelp } from "../guide/GuideHelp";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
+import { printDate } from "./dates";
 import { BLANK, formatOutputs } from "./figures";
 import { OutputRows } from "./OutputRows";
 import {
   type BaseFactsResponse,
   type Company,
+  SCENARIO_NAMES,
+  toSummary,
   type ExitMultipleKind,
-  type ProjectionSummary,
-  type SavedScenario,
+  type LoadedProjectionResponse,
   type ScenarioName,
   type SeededScenario,
 } from "./projectionApi";
@@ -20,7 +22,6 @@ import {
   buildForm,
   currentMarginText,
   preview,
-  SCENARIO_NAMES,
   SCENARIO_TITLE,
   type BaseFactsForm,
   type ProjectionForm,
@@ -34,8 +35,8 @@ type Props = {
   baseFacts: BaseFactsResponse | undefined;
   /** The lookup's Bear / Base / Bull defaults; empty when it had none to give. */
   seeded: SeededScenario[];
-  /** The user's saved projection for this company, and the day it was saved. */
-  saved: { scenarios: SavedScenario[]; on: string; summary: ProjectionSummary } | undefined;
+  /** The user's saved projection for this company, as the page loaded it. */
+  saved: LoadedProjectionResponse | undefined;
   /** The statement note printed above the base facts. */
   notice: ReactNode;
 };
@@ -97,10 +98,10 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
   const [form, setForm] = useState(baseline);
   const [restated, setRestated] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [tinted, setTinted] = useState(false);
 
-  const { save, noteEdit, exists, busy, serverOutputs, problems } = useSaveProjection({
+  const { save, noteEdit, exists, lastSaved, busy, serverOutputs, problems } = useSaveProjection({
     company,
     alreadySaved: saved !== undefined,
     onSaved: (sent) => {
@@ -110,6 +111,9 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
   });
 
   const navigate = useNavigate();
+  const savedOn = saved && printDate(saved.updatedAt, "local");
+  // A save's own answer, when there is one: the page's copy is re-fetched a moment after it.
+  const deletable = lastSaved ?? saved;
   const results = useMemo(() => preview(form), [form]);
 
   useEffect(() => {
@@ -158,7 +162,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
       {saved && !restated && (
         <p className="saved">
           <span>
-            Your assumptions, saved <b>{saved.on}</b>
+            Your assumptions, saved <b>{savedOn}</b>
             {/* Only when the lookup brought figures: a failed one leaves nothing for them to sit over. */}
             {baseFacts && ", over today's figures"}
           </span>
@@ -298,8 +302,8 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
         <button className="btn" type="submit" disabled={busy}>
           {exists ? "Update projection" : "Save projection"}
         </button>
-        {saved && (
-          <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setDeleting(true)}>
+        {deletable && (
+          <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setConfirmingDelete(true)}>
             Delete projection
           </button>
         )}
@@ -315,16 +319,16 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
       {confirming && (
         <ConfirmReplaceDialog
           ticker={company.ticker}
-          savedOn={saved?.on}
+          savedOn={savedOn}
           busy={busy}
           onKeep={() => setConfirming(false)}
           onReplace={confirmReplace}
         />
       )}
-      {deleting && saved && (
+      {confirmingDelete && deletable && (
         <ConfirmDeleteDialog
-          projection={saved.summary}
-          onKeep={() => setDeleting(false)}
+          projection={toSummary(deletable)}
+          onKeep={() => setConfirmingDelete(false)}
           onDeleted={() => navigate(PROJECTIONS_PATH)}
         />
       )}

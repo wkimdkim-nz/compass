@@ -6,7 +6,6 @@ import { detail, isStatus } from "../../app/problemDetails";
 import { CalculatorForm } from "./CalculatorForm";
 import { printDate } from "./dates";
 import { useGetProjectionQuery, useLookUpTickerQuery, type TickerResponse } from "./projectionApi";
-import { toSummary } from "./projectionForm";
 
 
 type NoticeProps = {
@@ -137,13 +136,7 @@ export function CalculatorPage() {
         company={{ ticker, companyName: companyName ?? ticker, cik: found?.cik ?? saved?.cik ?? null }}
         baseFacts={found?.baseFacts}
         seeded={found?.scenarios ?? []}
-        saved={
-          saved && {
-            scenarios: saved.scenarios,
-            on: printDate(saved.updatedAt, "local"),
-            summary: toSummary(saved),
-          }
-        }
+        saved={saved}
         notice={lookupNotice({ ticker, found, error: lookup.error, hasSaved: saved !== undefined, retry: () => void lookup.refetch() })}
       />
     </main>

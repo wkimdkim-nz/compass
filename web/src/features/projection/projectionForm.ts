@@ -3,31 +3,21 @@
 
 import { calculateProjection, type DraftAssumptionSet, type DraftBaseFacts, type ProjectionResult } from "../../projection/calculator";
 import { parseFigure, toUi, toWire, type Unit } from "./figures";
-import type {
-  BaseFactsResponse,
-  Company,
-  ExitMultipleKind,
-  LoadedProjectionResponse,
-  ProjectionSummary,
-  SavedScenario,
-  SaveProjectionRequest,
-  ScenarioName,
-  SeededScenario,
+import {
+  SCENARIO_NAMES,
+  type BaseFactsResponse,
+  type Company,
+  type ExitMultipleKind,
+  type SavedScenario,
+  type SaveProjectionRequest,
+  type ScenarioName,
+  type SeededScenario,
 } from "./projectionApi";
 
-export const SCENARIO_NAMES = ["bear", "base", "bull"] as const satisfies readonly ScenarioName[];
 export const SCENARIO_TITLE: Record<ScenarioName, string> = { bear: "Bear", base: "Base", bull: "Bull" };
 
 /** The Scenarios a Projection saved, as a list prints them: "Bear, Base, Bull". */
 export const scenarioTitles = (names: ScenarioName[]) => names.map((name) => SCENARIO_TITLE[name]).join(", ");
-
-/** A saved Projection as the list gives it, its Scenarios named in Bear, Base, Bull order. */
-export const toSummary = ({ ticker, companyName, scenarios, updatedAt }: Pick<LoadedProjectionResponse, "ticker" | "companyName" | "scenarios" | "updatedAt">): ProjectionSummary => ({
-  ticker,
-  companyName,
-  scenarios: SCENARIO_NAMES.filter((name) => scenarios.some((s) => s.name === name)),
-  updatedAt,
-});
 
 /**
  * The text of every field. Any of it may be empty or mistyped at any moment. The current net margin

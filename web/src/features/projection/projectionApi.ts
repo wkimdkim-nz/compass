@@ -5,6 +5,7 @@ import type { ProjectionOutputs } from "../../projection/calculator";
 // values and decimal rates throughout: millions and percents are `figures.ts`'s.
 
 export type ScenarioName = "bear" | "base" | "bull";
+export const SCENARIO_NAMES = ["bear", "base", "bull"] as const satisfies readonly ScenarioName[];
 export type ExitMultipleKind = "pe" | "ps";
 
 /** The glossary's Company. The CIK is null when no lookup has named it. */
@@ -76,6 +77,19 @@ export type ProjectionSummary = {
   scenarios: ScenarioName[];
   updatedAt: string;
 };
+
+/** A saved Projection as its entry in the list. */
+export const toSummary = ({
+  ticker,
+  companyName,
+  scenarios,
+  updatedAt,
+}: LoadedProjectionResponse | SavedProjectionResponse): ProjectionSummary => ({
+  ticker,
+  companyName,
+  scenarios: SCENARIO_NAMES.filter((name) => scenarios.some((s) => s.name === name)),
+  updatedAt,
+});
 
 export type SaveProjectionRequest = Company & {
   baseFacts: { currentPrice: number | null; ttmRevenue: number | null; dilutedShares: number | null };

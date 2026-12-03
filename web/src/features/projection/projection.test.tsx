@@ -376,6 +376,24 @@ describe("deleting from the calculator", () => {
     expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(1);
   });
 
+  it("offers delete as soon as a first save makes it Update, and deletes what was just saved", async () => {
+    fakeApi.seedUser();
+    const user = await calculatorFor("AAPL");
+    // The re-fetch of what was saved is still out when Update appears: Delete must not wait for it.
+    fakeApi.holdProjectionResponsesFor(300);
+
+    await user.click(screen.getByRole("button", { name: /save projection/i }));
+    await screen.findByRole("button", { name: /update projection/i });
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete your projection for AAPL?" });
+    expect(dialog).toHaveTextContent(/Bear, Base, Bull assumptions for Apple Inc\./);
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText(/no saved projections yet/i)).toBeInTheDocument();
+    expect(toasts()).toHaveTextContent("Deleted your projection for AAPL.");
+    expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(1);
+  });
+
   it("says in the dialog, and not in a toast, when the delete fails, and stays on the calculator", async () => {
     fakeApi.seedUser();
     fakeApi.seedProjection();

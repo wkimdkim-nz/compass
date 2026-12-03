@@ -1,7 +1,6 @@
 import { GuideHelp } from "../guide/GuideHelp";
 import { BLANK, type PrintedOutputs } from "./figures";
-import type { ScenarioName } from "./projectionApi";
-import { SCENARIO_NAMES } from "./projectionForm";
+import { SCENARIO_NAMES, type ScenarioName } from "./projectionApi";
 
 /** A scenario that gives no result is left out, and prints the dash. */
 type Columns<Column> = Partial<Record<ScenarioName, Column>>;

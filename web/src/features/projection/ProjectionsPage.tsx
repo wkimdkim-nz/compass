@@ -9,6 +9,7 @@ import { scenarioTitles } from "./projectionForm";
 export function ProjectionsPage() {
   const { data: projections, isLoading, isError, refetch } = useListProjectionsQuery();
   const [deleting, setDeleting] = useState<ProjectionSummary | null>(null);
+  const closeDialog = () => setDeleting(null);
 
   return (
     <main>
@@ -61,9 +62,7 @@ export function ProjectionsPage() {
           ))}
         </ol>
       )}
-      {deleting && (
-        <ConfirmDeleteDialog projection={deleting} onKeep={() => setDeleting(null)} onDeleted={() => setDeleting(null)} />
-      )}
+      {deleting && <ConfirmDeleteDialog projection={deleting} onKeep={closeDialog} onDeleted={closeDialog} />}
     </main>
   );
 }

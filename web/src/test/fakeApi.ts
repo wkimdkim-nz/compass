@@ -1,7 +1,7 @@
 import { HttpResponse, http, delay } from "msw";
 import { setupServer } from "msw/node";
 import { calculateProjection, type ProjectionOutputs } from "../projection/calculator";
-import { toSummary } from "../features/projection/projectionForm";
+import { SCENARIO_NAMES } from "../features/projection/projectionApi";
 import type {
   Company,
   SaveProjectionRequest,
@@ -40,6 +40,8 @@ type State = {
   listDelay: number;
   /** Milliseconds to hold every delete's answer. */
   deleteDelay: number;
+  /** Milliseconds to hold every answer about one saved projection. */
+  projectionDelay: number;
   projections: SavedProjection[];
   /** Every create and replace body, oldest first. */
   saves: SaveProjectionRequest[];
@@ -59,6 +61,7 @@ const freshState = (): State => ({
   saveDelay: 0,
   listDelay: 0,
   deleteDelay: 0,
+  projectionDelay: 0,
   projections: [],
   saves: [],
   fundamentalsDown: false,
@@ -162,12 +165,20 @@ const handlers = [
     if (state.listDown) return problem(503, "Service Unavailable");
     const own = state.projections.filter((p) => p.userId === state.session?.id);
     return HttpResponse.json(
-      [...own].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(toSummary),
+      [...own]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map(({ ticker, companyName, scenarios, updatedAt }) => ({
+          ticker,
+          companyName,
+          scenarios: SCENARIO_NAMES.filter((name) => scenarios.some((s) => s.name === name)),
+          updatedAt,
+        })),
     );
   }),
 
-  http.get("/api/projections/:ticker", ({ request, params }) => {
+  http.get("/api/projections/:ticker", async ({ request, params }) => {
     count(request);
+    if (state.projectionDelay) await delay(state.projectionDelay);
     if (!state.session) return unauthorized();
     const projection = findOwn(String(params.ticker));
     if (!projection) return problem(404, "Not Found", { detail: "You have no saved projection for that ticker." });
@@ -307,6 +318,10 @@ export const fakeApi = {
 
   holdDeleteResponsesFor(ms: number) {
     state.deleteDelay = ms;
+  },
+
+  holdProjectionResponsesFor(ms: number) {
+    state.projectionDelay = ms;
   },
 
   /** The fundamentals source is down: every known ticker's lookup is a 503. */
