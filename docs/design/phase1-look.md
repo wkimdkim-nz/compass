@@ -216,7 +216,7 @@ a ledger rather than a table.
   there is no undo, then **Keep it** (focused on opening) and **Delete**. While the delete is
   under way neither button, Escape nor the dimmed page closes it. Done, the entry goes and the
   toast says "Deleted your projection for AAPL."; a failure stays as a statement note in the
-  dialog.
+  dialog, with the focus back on **Keep it**.
 - **A note under the heading** says that opening one fetches today's filed figures and that only
   the assumptions are stored.
 - **Empty:** "No saved projections yet." with a link to the landing page's ticker box, which takes

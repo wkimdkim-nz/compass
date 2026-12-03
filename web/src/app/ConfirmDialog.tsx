@@ -23,11 +23,16 @@ export function ConfirmDialog({ title, keepLabel, confirmLabel, busy, onKeep, on
 
   useEffect(() => {
     const opener = document.activeElement;
-    keep.current?.focus();
     return () => {
       if (opener instanceof HTMLElement) opener.focus();
     };
   }, []);
+
+  // On opening, and again when a failed action hands the dialog back: the buttons were disabled
+  // while it ran, which drops the focus from whichever one held it.
+  useEffect(() => {
+    if (!busy) keep.current?.focus();
+  }, [busy]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

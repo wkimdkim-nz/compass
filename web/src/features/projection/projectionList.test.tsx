@@ -200,6 +200,7 @@ describe("the My projections page", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/could not be deleted/i);
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toHaveFocus();
     expect(screen.getByRole("status", { name: /notifications/i })).toBeEmptyDOMElement();
     expect(await entries()).toHaveLength(1);
   });
