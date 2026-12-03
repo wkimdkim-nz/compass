@@ -97,6 +97,7 @@ gains a sidebar or cards.
 | Saved-data indicator | A blue-pencil line under the provenance line: "Your assumptions, saved 12 Sep 2026, over today's figures". | [saved](mockups/shots/calculator-phone-saved.png) |
 | Reset to defaults | "Restate to defaults", a link beside the saved line. | [saved](mockups/shots/calculator-phone-saved.png) |
 | Save vs Update | Save projection (new) or Update projection (existing) as the one filled action under the footnote. | [fresh](mockups/shots/calculator-phone-light.png), [saved](mockups/shots/calculator-phone-saved.png) |
+| Delete from the calculator | On a saved projection only, a quiet "Delete projection" beside Update. It opens the same confirmation as My projections; done, the app goes to My projections with the toast still showing, and a failure stays in the dialog. | |
 | Confirmation modal | Update opens a statement-note dialog: "Replace your saved projection for AAPL?" with Keep saved and Replace. | [modal](mockups/shots/calculator-phone-modal.png) |
 | 404 unknown ticker | A statement note above Base facts: "No SEC filings found for XYZQ." The form stays editable with empty figures. | [404](mockups/shots/calculator-phone-404.png) |
 | 422 unsupported filer | The same note with the plain reason: "TSM files a 20-F, which Compass cannot read." | [422](mockups/shots/calculator-phone-422.png) |

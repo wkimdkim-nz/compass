@@ -1,7 +1,7 @@
 import { HttpResponse, http, delay } from "msw";
 import { setupServer } from "msw/node";
 import { calculateProjection, type ProjectionOutputs } from "../projection/calculator";
-import { SCENARIO_NAMES } from "../features/projection/projectionForm";
+import { toSummary } from "../features/projection/projectionForm";
 import type {
   Company,
   SaveProjectionRequest,
@@ -162,14 +162,7 @@ const handlers = [
     if (state.listDown) return problem(503, "Service Unavailable");
     const own = state.projections.filter((p) => p.userId === state.session?.id);
     return HttpResponse.json(
-      [...own]
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map(({ ticker, companyName, scenarios, updatedAt }) => ({
-          ticker,
-          companyName,
-          scenarios: SCENARIO_NAMES.filter((name) => scenarios.some((s) => s.name === name)),
-          updatedAt,
-        })),
+      [...own].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(toSummary),
     );
   }),
 

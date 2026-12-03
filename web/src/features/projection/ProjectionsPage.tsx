@@ -61,7 +61,9 @@ export function ProjectionsPage() {
           ))}
         </ol>
       )}
-      {deleting && <ConfirmDeleteDialog projection={deleting} onClose={() => setDeleting(null)} />}
+      {deleting && (
+        <ConfirmDeleteDialog projection={deleting} onKeep={() => setDeleting(null)} onDeleted={() => setDeleting(null)} />
+      )}
     </main>
   );
 }

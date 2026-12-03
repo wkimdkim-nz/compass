@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
+import { PROJECTIONS_PATH } from "../../app/paths";
 import { GuideHelp } from "../guide/GuideHelp";
+import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
 import { BLANK, formatOutputs } from "./figures";
 import { OutputRows } from "./OutputRows";
@@ -8,6 +11,7 @@ import {
   type BaseFactsResponse,
   type Company,
   type ExitMultipleKind,
+  type ProjectionSummary,
   type SavedScenario,
   type ScenarioName,
   type SeededScenario,
@@ -31,7 +35,7 @@ type Props = {
   /** The lookup's Bear / Base / Bull defaults; empty when it had none to give. */
   seeded: SeededScenario[];
   /** The user's saved projection for this company, and the day it was saved. */
-  saved: { scenarios: SavedScenario[]; on: string } | undefined;
+  saved: { scenarios: SavedScenario[]; on: string; summary: ProjectionSummary } | undefined;
   /** The statement note printed above the base facts. */
   notice: ReactNode;
 };
@@ -93,6 +97,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
   const [form, setForm] = useState(baseline);
   const [restated, setRestated] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [tinted, setTinted] = useState(false);
 
   const { save, noteEdit, exists, busy, serverOutputs, problems } = useSaveProjection({
@@ -104,6 +109,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
     },
   });
 
+  const navigate = useNavigate();
   const results = useMemo(() => preview(form), [form]);
 
   useEffect(() => {
@@ -292,6 +298,11 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
         <button className="btn" type="submit" disabled={busy}>
           {exists ? "Update projection" : "Save projection"}
         </button>
+        {saved && (
+          <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setDeleting(true)}>
+            Delete projection
+          </button>
+        )}
         {serverOutputs ? (
           <span role="status" className="note">
             The outputs above are the server's own calculation.
@@ -308,6 +319,13 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
           busy={busy}
           onKeep={() => setConfirming(false)}
           onReplace={confirmReplace}
+        />
+      )}
+      {deleting && saved && (
+        <ConfirmDeleteDialog
+          projection={saved.summary}
+          onKeep={() => setDeleting(false)}
+          onDeleted={() => navigate(PROJECTIONS_PATH)}
         />
       )}
     </form>
