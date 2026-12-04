@@ -131,7 +131,8 @@ export const projectionApi = api.injectEndpoints({
 
     deleteProjection: build.mutation<void, string>({
       query: (ticker) => ({ url: `/projections/${encodeURIComponent(ticker)}`, method: "DELETE" }),
-      invalidatesTags: ["Projection"],
+      // Only when it went through: a re-fetch after a failure could take the dialog, and the problem it shows, off the page.
+      invalidatesTags: (_result, error) => (error ? [] : ["Projection"]),
     }),
   }),
 });

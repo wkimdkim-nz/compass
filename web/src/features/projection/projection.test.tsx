@@ -411,6 +411,41 @@ describe("deleting from the calculator", () => {
     expect(screen.getByRole("button", { name: /update projection/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete projection" })).toBeInTheDocument();
   });
+
+  it("keeps the dialog, its problem and the unsaved edits when the server cannot be reached at all", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    const user = await calculatorFor("AAPL");
+    fakeApi.failProjectionDelete();
+    fakeApi.failProjectionFetch();
+    await retype(user, field(/base revenue growth/i), "11");
+
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/could not be deleted/i);
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+    expect(field(/base revenue growth/i)).toHaveValue("11");
+    expect(fakeApi.requestCount("GET /api/projections/AAPL")).toBe(1);
+  });
+
+  it("keeps the dialog and its problem when the projection was already deleted elsewhere", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    const user = await calculatorFor("AAPL");
+    fakeApi.forgetProjection("AAPL");
+
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/no saved projection/i);
+    await user.tab();
+    expect(dialog).toBeInTheDocument();
+    expect(toasts()).toBeEmptyDOMElement();
+    expect(fakeApi.requestCount("GET /api/projections/AAPL")).toBe(1);
+  });
 });
 
 describe("a lookup that cannot pre-fill", () => {
