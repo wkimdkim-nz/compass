@@ -5,6 +5,7 @@ import { ProtectedRoute } from "./features/auth/ProtectedRoute";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { GuidePage } from "./features/guide/GuidePage";
 import { LandingPage } from "./features/landing/LandingPage";
+import { AiSuggestionStubPagePrototype } from "./features/projection/AiSuggestionStubPagePrototype";
 import { CalculatorPage } from "./features/projection/CalculatorPage";
 import { ProjectionsPage } from "./features/projection/ProjectionsPage";
 import { Disclaimer } from "./app/Disclaimer";
@@ -65,6 +66,8 @@ export function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/" element={<LandingPage />} />
         <Route path="/guide" element={<GuidePage />} />
+        {/* PROTOTYPE (issue 124): the calculator form over stub data, viewable with no sign-in and no API. */}
+        <Route path="/prototype/ai-suggestion" element={<AiSuggestionStubPagePrototype />} />
         <Route element={<ProtectedRoute />}>
           <Route path={PROJECTIONS_PATH} element={<ProjectionsPage />} />
           <Route path={CALCULATOR_ROUTE} element={<CalculatorPage />} />

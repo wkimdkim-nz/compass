@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
 import { GuideHelp } from "../guide/GuideHelp";
+import { useAiSuggestionPrototype } from "./AiSuggestionPrototype";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
 import { printDate } from "./dates";
@@ -131,6 +132,13 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
   const editScenario = (name: ScenarioName, change: Partial<ProjectionForm["scenarios"][ScenarioName]>) =>
     edit({ ...form, scenarios: { ...form.scenarios, [name]: { ...form.scenarios[name], ...change } } });
 
+  // PROTOTYPE (issue 124): null unless ?variant= is set, and then every slot below renders nothing.
+  const ai = useAiSuggestionPrototype({
+    form,
+    eligible: baseFacts !== undefined,
+    apply: (scenarios) => edit({ ...form, scenarios: { ...form.scenarios, ...scenarios } }),
+  });
+
   const restate = () => {
     const defaults = buildForm(baseFacts, seeded);
     // The base facts on the page stay: only the assumptions go back to what the filings seed.
@@ -236,6 +244,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
           <span id="assumptions">Assumptions</span>
           <span className="units">Your guesses; the first draft comes from filed history</span>
         </div>
+        {ai?.underCaption}
         <table className="statement-table" aria-labelledby="assumptions">
           <thead>
             <tr>
@@ -249,7 +258,8 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
           </thead>
           <tbody>
             {ASSUMPTION_ROWS.map(({ field, guide, label, small, aria }) => (
-              <tr key={field}>
+              <Fragment key={field}>
+              <tr>
                 <th scope="row" className="label">
                   <GuideHelp id={guide}>{label}</GuideHelp> <small>{small}</small>
                 </th>
@@ -280,15 +290,20 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
                         ))}
                       </span>
                     )}
+                    {ai?.cell?.(name, field)}
                   </td>
                 ))}
               </tr>
+              {ai?.afterRow?.(field)}
+              </Fragment>
             ))}
+            {ai?.beforeOutputs}
             <OutputRows columns={{ bear: shown("bear"), base: shown("base"), bull: shown("bull") }} tinted={tinted} withGuideHelp />
           </tbody>
         </table>
         <Disclaimer as="footnote" />
       </section>
+      {ai?.afterAssumptions}
 
       {problems.length > 0 && (
         <ul role="alert" className="statement-note mt-6">
@@ -332,6 +347,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
           onDeleted={() => navigate(PROJECTIONS_PATH)}
         />
       )}
+      {ai?.end}
     </form>
   );
 }
