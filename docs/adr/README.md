@@ -16,6 +16,7 @@ Newest supersede older; check a record's **Status** before relying on it.
 | [0009](0009-compute-ecs-fargate.md) | The API runs on Amazon ECS (Fargate) behind an ALB, not App Runner | Accepted |
 | [0010](0010-market-data-edgar-finnhub.md) | SEC EDGAR for fundamentals, Finnhub for the quote; US domestic filers only | Accepted |
 | [0011](0011-ui-figure-precision.md) | Percent fields keep one decimal; the current net margin is printed, not typed | Accepted |
+| [0012](0012-ai-suggestion-and-review.md) | An AI Suggestion and Review, on request, as a proposal with its reasons | Accepted |
 
 See also: [`../glossary.md`](../glossary.md) (shared domain language) and
 [`../roadmap.md`](../roadmap.md) (ordered build plan).
