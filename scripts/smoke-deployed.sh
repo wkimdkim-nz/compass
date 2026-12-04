@@ -14,8 +14,9 @@
 # the ones that present as "the app is broken" with no obvious cause — above all CloudFront
 # stripping cookies, where the SPA renders perfectly and every authenticated call 401s.
 #
-# It cleans up nothing. Teardown is the cleanup (`terraform -chdir=infra/app destroy`), and each
-# run mints a fresh unique email so repeated runs never collide on the unique-username constraint.
+# It leaves its two users behind. Teardown is the cleanup (`terraform -chdir=infra/app destroy`), and
+# each run mints a fresh unique email so repeated runs never collide on the unique-username
+# constraint. The projection it saves is gone by the end only because the delete is under test.
 #
 # Needs: bash, curl (built with telnet://, as every mainstream build is — assertion 2 says why), jq,
 # and `aws` with a session that can update and describe the ECS service — the last assertion
@@ -467,11 +468,11 @@ if ! http GET "$base_url/api/projections" -b "$jar_b" -c "$jar_b"; then
   fail "the second user's list answers" "$(curl_failed)"
 fi
 [[ "$status" == "200" ]] || fail "the second user's list returns 200" "returned ${status}"
-[[ "$(json 'length')" == "0" ]] || fail "the second user's list is empty" \
-  "${email_b} has saved nothing and was listed $(json 'map(.ticker) | tostring') — the list is not scoped to the caller"
+[[ "$(json 'tojson')" == "[]" ]] || fail "the second user's list is an empty array" \
+  "${email_b} has saved nothing and was answered $(head -c 300 "$body_path") — the list is not scoped to the caller, or is not the array the contract promises"
 pass "${email_a} lists ${TICKER}; ${email_b} lists nothing"
 
-# 12 — The one write that is new in Phase 2 and the first DELETE the deployed app has ever been sent.
+# 12 — The first DELETE of the run.
 #      ⚠️ CloudFront answers a method its behaviour does not allow with a 403 of its own, before the
 #      origin sees it — so a narrowed `allowed_methods` on /api/* looks exactly like an authorisation
 #      bug. The second user tries first: a 404 there is the owner scoping on the route that destroys.
@@ -497,7 +498,7 @@ if ! http GET "$base_url/api/projections" -b "$jar_a" -c "$jar_a"; then
   fail "listing projections after the delete answers" "$(curl_failed)"
 fi
 [[ "$status" == "200" ]] || fail "GET /api/projections returns 200 after the delete" "returned ${status}"
-[[ "$(json 'length')" == "0" ]] || fail "the owner's list is empty" "still listed: $(json 'map(.ticker) | tostring')"
+[[ "$(json 'tojson')" == "[]" ]] || fail "the owner's list is an empty array" "answered: $(head -c 300 "$body_path")"
 pass "${email_a} lists nothing"
 
 # 14 — The calculator's read is the other way a projection comes back: reopening the ticker. It
@@ -528,7 +529,7 @@ running_tasks() {
   printf '%s' "$arns"
 }
 
-# 15 — The most expensive assertion, and the last, because it is the only one that changes anything.
+# 15 — The most expensive assertion, and the last, because it is the only one that changes the deployment.
 #
 #     A forced deployment starts a *second* task before the first is stopped — the service runs at
 #     desired count 1 with ECS's default minimum-healthy 100% — so the session issued by the old
@@ -564,4 +565,4 @@ fi
 pass "the cookie issued before the deployment is still valid on the new task"
 
 printf '\n\033[32mAll %d assertions passed.\033[0m %s is working.\n' "$assertion" "$base_url"
-printf 'Nothing was cleaned up: teardown is the cleanup (terraform -chdir=infra/app destroy).\n'
+printf 'The two users were left behind: teardown is the cleanup (terraform -chdir=infra/app destroy).\n'

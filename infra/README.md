@@ -445,7 +445,8 @@ scripts/smoke-deployed.sh
 It reads the base URL and the cluster and service out of the two stacks' outputs, or takes them as
 arguments — `scripts/smoke-deployed.sh <base-url> <cluster> <service>` — so the same script runs
 from CI later without being rewritten. It registers two throwaway users on a fresh unique email
-each run and **cleans up nothing**: `terraform destroy` is the cleanup.
+each run and **leaves them behind**: `terraform destroy` is the cleanup. The projection it saves is
+gone by the end only because the delete is under test.
 
 Fifteen assertions, cheapest first, each named for the silent failure it catches: the SPA loads; the
 origin refuses direct access; `/api/health` returns 200; register returns 201 with `HttpOnly`,
@@ -455,9 +456,10 @@ outputs the API recomputed; an unauthenticated call returns 401 with no `Locatio
 lookup returns AAPL's base facts from the real providers; the projection reads back as the saved
 assumptions over a live price, and as a 404 to the second user; the list shows it to its owner and
 nothing to the second user; the delete is a 404 to the second user and a 204 to the owner; the list
-is then empty and the read a 404; and the session survives a forced redeployment. The lookup assertion is the only place SEC EDGAR and Finnhub are asked for real, and
-it fails against a local API by design: with neither setting the ports are stubs, and it checks
-for the SEC's CIK. The script itself cannot be pointed there — it refuses a plaintext base URL, and
+is then empty and the read a 404; and the session survives a forced redeployment. The lookup
+assertion is the only place SEC EDGAR and Finnhub are asked for real, and it fails against a local
+API by design: with neither setting the ports are stubs, and it checks for the SEC's CIK.
+The script itself cannot be pointed there — it refuses a plaintext base URL, and
 its first two assertions are about CloudFront — so seeing that failure means replaying the lookup
 with curl against `http://localhost:5111`, where the stub answers CIK 1, "Stub Profitable Inc.". It
 is the only one of the three that can tell: save and load never reach a provider, and pass on the
@@ -497,7 +499,7 @@ target group matches `200` alone, so a redirect here means `UseHttpsRedirection(
 into the API and every health check from the load balancer is in a loop — with nothing in the
 application's own logs to say so.
 
-The last assertion is the expensive one and the only one that changes anything: it forces a new
+The last assertion is the expensive one and the only one that changes the deployment: it forces a new
 deployment and waits for stability, which takes a few minutes. A forced deployment starts a second
 task before stopping the first, so a session issued by the old task has to be decrypted by a task
 that never saw it — which only works if the Data Protection key ring is the shared one in Postgres
