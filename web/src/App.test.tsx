@@ -133,3 +133,13 @@ describe("a signed-in user", () => {
     expect(fakeApi.requestCount("GET /api/auth/me")).toBeLessThanOrEqual(4);
   });
 });
+
+describe("the page layout", () => {
+  // jsdom lays nothing out, so this holds what the sticky toast region relies on: it sits in the
+  // flow directly above the footer, which is what lets it stop there instead of covering it.
+  it("puts the toast area directly before the footer", async () => {
+    renderApp("/");
+    const footer = await screen.findByRole("contentinfo");
+    expect(footer.previousElementSibling).toBe(screen.getByRole("status", { name: /notifications/i }));
+  });
+});

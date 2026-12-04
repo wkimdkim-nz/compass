@@ -41,14 +41,17 @@ function Layout() {
         </header>
         <Outlet />
       </div>
+      {/*
+        In the layout, not a page: a toast shown before a route change is still there after it.
+        Before the footer, because the toast sticks to the window's foot only until it meets it.
+      */}
+      <Toaster />
       <footer className="footer">
         <div className="sheet">
           <Disclaimer as="footer" />
           <p>Fundamentals: SEC EDGAR. Quotes: Finnhub.</p>
         </div>
       </footer>
-      {/* In the layout, not a page: a toast shown before a route change is still there after it. */}
-      <Toaster />
     </div>
   );
 }
