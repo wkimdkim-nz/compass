@@ -1,7 +1,7 @@
 import { HttpResponse, http, delay } from "msw";
 import { setupServer } from "msw/node";
 import { calculateProjection, type ProjectionOutputs } from "../projection/calculator";
-import { SCENARIO_NAMES } from "../features/projection/projectionForm";
+import { SCENARIO_NAMES } from "../features/projection/projectionApi";
 import type {
   Company,
   SaveProjectionRequest,
@@ -40,6 +40,8 @@ type State = {
   listDelay: number;
   /** Milliseconds to hold every delete's answer. */
   deleteDelay: number;
+  /** Milliseconds to hold every answer about one saved projection. */
+  projectionDelay: number;
   projections: SavedProjection[];
   /** Every create and replace body, oldest first. */
   saves: SaveProjectionRequest[];
@@ -47,6 +49,7 @@ type State = {
   quoteDown: boolean;
   listDown: boolean;
   deleteDown: boolean;
+  projectionDown: boolean;
   /** Outputs every save answers with, in place of computing them. */
   saveOutputs: ProjectionOutputs | null;
 };
@@ -59,12 +62,14 @@ const freshState = (): State => ({
   saveDelay: 0,
   listDelay: 0,
   deleteDelay: 0,
+  projectionDelay: 0,
   projections: [],
   saves: [],
   fundamentalsDown: false,
   quoteDown: false,
   listDown: false,
   deleteDown: false,
+  projectionDown: false,
   saveOutputs: null,
 });
 let state = freshState();
@@ -173,9 +178,11 @@ const handlers = [
     );
   }),
 
-  http.get("/api/projections/:ticker", ({ request, params }) => {
+  http.get("/api/projections/:ticker", async ({ request, params }) => {
     count(request);
+    if (state.projectionDelay) await delay(state.projectionDelay);
     if (!state.session) return unauthorized();
+    if (state.projectionDown) return problem(503, "Service Unavailable");
     const projection = findOwn(String(params.ticker));
     if (!projection) return problem(404, "Not Found", { detail: "You have no saved projection for that ticker." });
     const lookup = lookUp(projection.ticker);
@@ -316,6 +323,10 @@ export const fakeApi = {
     state.deleteDelay = ms;
   },
 
+  holdProjectionResponsesFor(ms: number) {
+    state.projectionDelay = ms;
+  },
+
   /** The fundamentals source is down: every known ticker's lookup is a 503. */
   failFundamentals(down = true) {
     state.fundamentalsDown = down;
@@ -359,6 +370,16 @@ export const fakeApi = {
   /** The delete route answers 503, as when the database cannot be reached. */
   failProjectionDelete() {
     state.deleteDown = true;
+  },
+
+  /** The route for one saved projection answers 503, as when the database cannot be reached. */
+  failProjectionFetch() {
+    state.projectionDown = true;
+  },
+
+  /** The projection is gone from the server, as when another tab deleted it. The SPA is not told. */
+  forgetProjection(ticker: string) {
+    state.projections = state.projections.filter((p) => p.ticker !== normalise(ticker));
   },
 
   /** Every save answers with these outputs, so a test can tell the server's figures from the preview's. */

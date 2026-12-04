@@ -329,6 +329,125 @@ describe("a saved projection", () => {
   });
 });
 
+describe("deleting from the calculator", () => {
+  it("offers no delete on an unsaved calculator", async () => {
+    fakeApi.seedUser();
+    await calculatorFor("AAPL");
+
+    expect(screen.getByRole("button", { name: /save projection/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+  });
+
+  it("asks first, opening on Keep it, and Keep it leaves the user on the calculator", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection({ updatedAt: "2026-11-21T09:00:00Z", only: ["base", "bull"] });
+    const user = await calculatorFor("AAPL");
+    const deleteButton = screen.getByRole("button", { name: "Delete projection" });
+
+    await user.click(deleteButton);
+    const dialog = await screen.findByRole("dialog", { name: "Delete your projection for AAPL?" });
+    expect(dialog).toHaveTextContent(/Apple Inc\./);
+    expect(dialog).toHaveTextContent("Base, Bull");
+    expect(dialog).toHaveTextContent("21 Nov 2026");
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleteButton).toHaveFocus();
+    expect(screen.getByRole("table", { name: /assumptions/i })).toBeInTheDocument();
+    expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(0);
+  });
+
+  it("lands on My projections on confirming, the toast still showing and the entry gone", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    fakeApi.seedProjection({ company: { ticker: "COST", companyName: "Costco Wholesale Corp" } });
+    const user = await calculatorFor("AAPL");
+
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+
+    const list = await screen.findByRole("list", { name: /saved projections/i });
+    expect(screen.getByRole("heading", { level: 1, name: /my projections/i })).toBeInTheDocument();
+    expect(toasts()).toHaveTextContent("Deleted your projection for AAPL.");
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+    expect(list).toHaveTextContent("COST");
+    expect(list).not.toHaveTextContent("AAPL");
+    expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(1);
+  });
+
+  it("offers delete as soon as a first save makes it Update, and deletes what was just saved", async () => {
+    fakeApi.seedUser();
+    const user = await calculatorFor("AAPL");
+    // The re-fetch of what was saved is still out when Update appears: Delete must not wait for it.
+    fakeApi.holdProjectionResponsesFor(300);
+
+    await user.click(screen.getByRole("button", { name: /save projection/i }));
+    await screen.findByRole("button", { name: /update projection/i });
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete your projection for AAPL?" });
+    expect(dialog).toHaveTextContent(/Bear, Base, Bull assumptions for Apple Inc\./);
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText(/no saved projections yet/i)).toBeInTheDocument();
+    expect(toasts()).toHaveTextContent("Deleted your projection for AAPL.");
+    expect(fakeApi.requestCount("DELETE /api/projections/AAPL")).toBe(1);
+  });
+
+  it("says in the dialog, and not in a toast, when the delete fails, and stays on the calculator", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    fakeApi.failProjectionDelete();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/could not be deleted/i);
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toHaveFocus();
+    expect(toasts()).toBeEmptyDOMElement();
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+    expect(screen.getByRole("button", { name: /update projection/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete projection" })).toBeInTheDocument();
+  });
+
+  it("keeps the dialog, its problem and the unsaved edits when the server cannot be reached at all", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    const user = await calculatorFor("AAPL");
+    fakeApi.failProjectionDelete();
+    fakeApi.failProjectionFetch();
+    await retype(user, field(/base revenue growth/i), "11");
+
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/could not be deleted/i);
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+    expect(field(/base revenue growth/i)).toHaveValue("11");
+    expect(fakeApi.requestCount("GET /api/projections/AAPL")).toBe(1);
+  });
+
+  it("keeps the dialog and its problem when the projection was already deleted elsewhere", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    const user = await calculatorFor("AAPL");
+    fakeApi.forgetProjection("AAPL");
+
+    await user.click(screen.getByRole("button", { name: "Delete projection" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/no saved projection/i);
+    await user.tab();
+    expect(dialog).toBeInTheDocument();
+    expect(toasts()).toBeEmptyDOMElement();
+    expect(fakeApi.requestCount("GET /api/projections/AAPL")).toBe(1);
+  });
+});
+
 describe("a lookup that cannot pre-fill", () => {
   const typeACompany = async (user: ReturnType<typeof userEvent.setup>) => {
     await retype(user, field("Share price"), "10");

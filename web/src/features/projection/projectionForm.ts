@@ -3,17 +3,17 @@
 
 import { calculateProjection, type DraftAssumptionSet, type DraftBaseFacts, type ProjectionResult } from "../../projection/calculator";
 import { parseFigure, toUi, toWire, type Unit } from "./figures";
-import type {
-  BaseFactsResponse,
-  Company,
-  ExitMultipleKind,
-  SavedScenario,
-  SaveProjectionRequest,
-  ScenarioName,
-  SeededScenario,
+import {
+  SCENARIO_NAMES,
+  type BaseFactsResponse,
+  type Company,
+  type ExitMultipleKind,
+  type SavedScenario,
+  type SaveProjectionRequest,
+  type ScenarioName,
+  type SeededScenario,
 } from "./projectionApi";
 
-export const SCENARIO_NAMES = ["bear", "base", "bull"] as const satisfies readonly ScenarioName[];
 export const SCENARIO_TITLE: Record<ScenarioName, string> = { bear: "Bear", base: "Base", bull: "Bull" };
 
 /** The Scenarios a Projection saved, as a list prints them: "Bear, Base, Bull". */

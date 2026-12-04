@@ -5,8 +5,7 @@ import { APPLE_EXAMPLE } from "../../projection/appleExample";
 import { calculateProjection } from "../../projection/calculator";
 import { formatOutputs, toUi, type PrintedOutputs } from "../projection/figures";
 import { OutputRows } from "../projection/OutputRows";
-import type { ScenarioName } from "../projection/projectionApi";
-import { SCENARIO_NAMES } from "../projection/projectionForm";
+import { SCENARIO_NAMES, type ScenarioName } from "../projection/projectionApi";
 import { YourProjections } from "./YourProjections";
 
 const SPECIMEN_OUTPUTS: Partial<Record<ScenarioName, PrintedOutputs>> = {};

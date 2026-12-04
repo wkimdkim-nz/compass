@@ -30,14 +30,14 @@ type Options = {
  * server refused, as `problems`; and the .NET calculator's outputs, held until the next edit.
  */
 export function useSaveProjection({ company, alreadySaved, onSaved }: Options) {
-  const [savedHere, setSavedHere] = useState(false);
+  const [lastSaved, setLastSaved] = useState<SavedProjectionResponse | null>(null);
   const [serverOutputs, setServerOutputs] = useState<ServerOutputs | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
 
   const dispatch = useDispatch();
   const [create, creating] = useCreateProjectionMutation();
   const [replace, replacing] = useReplaceProjectionMutation();
-  const exists = alreadySaved || savedHere;
+  const exists = alreadySaved || lastSaved !== null;
 
   // Counts edits, so that a save answered after a later edit does not put its outputs over the newer form.
   const edits = useRef(0);
@@ -71,12 +71,12 @@ export function useSaveProjection({ company, alreadySaved, onSaved }: Options) {
     }
     // The form stays editable during a save: outputs for figures since typed over are not shown.
     if (edits.current === sentAt) setServerOutputs(outputsByName(result.data));
-    setSavedHere(true);
+    setLastSaved(result.data);
     setProblems([]);
     // Confirmations go to the toast; what went wrong stays inline, above, in `problems`.
     dispatch(showToast(`${exists ? "Updated" : "Saved"} your projection for ${company.ticker}.`));
     onSaved(form);
   };
 
-  return { save, noteEdit, exists, busy: creating.isLoading || replacing.isLoading, serverOutputs, problems };
+  return { save, noteEdit, exists, lastSaved, busy: creating.isLoading || replacing.isLoading, serverOutputs, problems };
 }

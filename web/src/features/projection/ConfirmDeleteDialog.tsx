@@ -9,12 +9,12 @@ import { scenarioTitles } from "./projectionForm";
 
 type Props = {
   projection: ProjectionSummary;
-  /** Called on Keep it, and once the projection is deleted. */
-  onClose: () => void;
+  onKeep: () => void;
+  onDeleted: () => void;
 };
 
 /** Asks before deleting a projection for good, then deletes it; a failure stays here, in the dialog. */
-export function ConfirmDeleteDialog({ projection, onClose }: Props) {
+export function ConfirmDeleteDialog({ projection, onKeep, onDeleted }: Props) {
   const dispatch = useDispatch();
   const [deleteProjection, deleting] = useDeleteProjectionMutation();
   const [problem, setProblem] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function ConfirmDeleteDialog({ projection, onClose }: Props) {
       return;
     }
     dispatch(showToast(`Deleted your projection for ${projection.ticker}.`));
-    onClose();
+    onDeleted();
   };
 
   return (
@@ -37,7 +37,7 @@ export function ConfirmDeleteDialog({ projection, onClose }: Props) {
       keepLabel="Keep it"
       confirmLabel="Delete"
       busy={deleting.isLoading}
-      onKeep={onClose}
+      onKeep={onKeep}
       onConfirm={confirm}
     >
       <p>
