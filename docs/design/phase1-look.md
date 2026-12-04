@@ -162,8 +162,10 @@ How the app tells the user an action worked, or did not:
 - **Errors stay inline**, as a statement note beside the form that failed, and stay there until the
   user deals with them. A failure never shows a toast.
 - **What the toast does:** it appears at the foot of the window, bottom-right on any screen wider
-  than a phone (30rem) and across the bottom within the page gutter on a phone. It is a statement
-  note (a heavy rule over a hairline, on paper), announced through a `role="status"` live region
+  than a phone (30rem) and across the bottom within the page gutter on a phone. Once the footer
+  scrolls into view the toast stops just above it and never covers the disclaimer. It is a ruled
+  slip (a heavy rule all round, on the caption band's paper) so that it stands apart from the page
+  without a shadow, announced through a `role="status"` live region
   that is always in the layout. It goes on its own after 5 seconds; the count pauses while the
   pointer is over it or it holds focus and resumes where it was when they leave; × dismisses it at
   once. One at a time: a new toast replaces the current one. It lives in the store and is mounted
