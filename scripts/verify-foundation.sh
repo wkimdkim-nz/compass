@@ -35,6 +35,7 @@ session_note="${workdir}/session-unusable"
 
 # The last word on an unusable session, for the paths that reach the end without passing through
 # `fail` — and the guarantee that such a run never exits 0 or 1, which would read as a verdict.
+# shellcheck disable=SC2329 # called by the trap below
 on_exit() {
   local status=$?
   if [[ -s "$session_note" ]]; then
@@ -117,7 +118,7 @@ else
     --query 'DelegationSet.NameServers' --output text)"; then
     fail "the hosted zone reports a delegation set" "get-hosted-zone failed"
   else
-    zone_ns="$(tr '\t' '\n' <<<"$zone_ns" | tr 'A-Z' 'a-z' | sed 's/\.$//' | sort -u)"
+    zone_ns="$(tr '\t' '\n' <<<"$zone_ns" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | sort -u)"
 
     # Asked of the registry itself, not of a recursive resolver's cached answer and not of the
     # zone's own apex NS record — those are the zone talking about itself.
@@ -345,7 +346,7 @@ else
     while read -r subnet_id; do
       [[ -n "$subnet_id" ]] || continue
       # Whole-line, so a blackholed gateway — which carries the state as a suffix — does not match.
-      if routes_off_vpc "$subnet_id" | grep -qx '0\.0\.0\.0/0->igw-[a-z0-9]\{1,\}'; then
+      if grep -qx '0\.0\.0\.0/0->igw-[a-z0-9]\{1,\}' <<<"$(routes_off_vpc "$subnet_id")"; then
         public_out=$((public_out + 1))
       fi
     done < <(tier public SubnetId)

@@ -46,7 +46,7 @@ You need Docker, the .NET 10 SDK and Node 26 (`nvm use` inside `web/` picks the 
 Three commands in three terminals, plus three one-off setup commands:
 
 **0. Once per clone: turn on the pre-commit hook** (it refuses commits on `main` and on
-branches not named `<type>/<slug>` as `AGENTS.md` describes, and typechecks staged web changes)
+branches not named `<type>/<slug>` as `AGENTS.md` describes, and builds and lints staged web changes)
 
 ```bash
 git config core.hooksPath .githooks
@@ -288,11 +288,15 @@ way a browser would, because Node's `Request` refuses relative URLs.
 cd web && npm test
 ```
 
-`npm run typecheck` runs the TypeScript compiler on its own.
+`npm run typecheck` runs the TypeScript compiler on its own. `npm run build` runs it too, and is
+the only command that compiles the Tailwind CSS, so it alone catches an unknown utility in an
+`@apply`. `npm run lint` runs ESLint on the TypeScript and Stylelint on the CSS; Stylelint holds the
+design-token rules a script can check (`web/stylelint.config.js`).
 
-Both suites also run on every pull request to `main`, as the two jobs of the `Test` workflow in
-`.github/workflows/test.yml`. It reads the SDK version from `api/global.json` and the Node version
-from `web/.nvmrc`, uses no secrets and no AWS access, and both jobs must pass for the check to be
+Both suites also run on every pull request to `main`, in the `Test` workflow in
+`.github/workflows/test.yml`, with the web build and lint and ShellCheck over `scripts/` and the
+pre-commit hook. It reads the SDK version from `api/global.json` and the Node version from
+`web/.nvmrc`, uses no secrets and no AWS access, and every job must pass for the check to be
 green.
 
 ## What the API exposes

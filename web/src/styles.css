@@ -416,7 +416,8 @@
     position: relative;
     width: 1.15em;
     height: 1.15em;
-    border-radius: 50%;
+    /* The design note's "small circled ?" is the one round shape in the design. */
+    border-radius: 50%; /* stylelint-disable-line property-disallowed-list */
     vertical-align: 0.1em;
     @apply ml-1 inline-grid cursor-pointer place-items-center border border-pencil text-xs leading-none text-pencil;
   }
