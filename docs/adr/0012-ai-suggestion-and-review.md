@@ -1,6 +1,6 @@
 # ADR 0012 — An AI Suggestion and Review, on request, as a proposal with its reasons
 
-**Status:** Accepted
+**Status:** Accepted (amended 2026-12-05)
 **Date:** 2026-12-04
 
 ## Context
@@ -49,6 +49,12 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
   earnings releases, as 8-K exhibits), a short list of established financial press, and The Motley
   Fool for earnings-call transcripts where one exists. Transcripts are summarised and linked, not
   reproduced.
+
+  > **Amended 2026-12-05 (answer-quality prototype, #124).** The list is `sec.gov`, `cnbc.com` and
+  > `fool.com`. Reuters and AP cannot be on it: both block Anthropic's crawler, and the Claude API
+  > refuses a request whose allow-list names either. Transcripts earned their place, cited in
+  > every searched run. `fool.com` also carries opinion articles, and some were cited; whether to
+  > narrow it to the transcript pages is open.
 - Nothing that identifies the user is sent. The page says the figures go to Anthropic's Claude.
 
 **What it costs and who may use it**
@@ -60,6 +66,12 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
   A resolved Company whose quote failed is still eligible.
 - A monthly spend limit on the key, set in the Anthropic console (US$20 at the time of writing), is
   the backstop. When it is spent the feature is unavailable to everyone until the next month.
+
+  > **Amended 2026-12-05 (answer-quality prototype, #124).** A request measured US$0.18 to
+  > US$0.21, so the backstop is about 100 requests a month: roughly ten days of one user at the
+  > full daily limit. Both figures stand as decided, which means the backstop, not the daily
+  > limit, is what a handful of active users will meet first. Whether to lower the daily limit is
+  > open.
 - With no key configured the API still starts, in every environment, and the buttons are disabled
   with the reason. This differs on purpose from the Finnhub key (ADR 0010), whose absence fails
   startup outside Development: a lookup is the product, this is an extra, and a canned answer shown
@@ -75,6 +87,16 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
 The model is Claude Opus 5.5. The answer is streamed, since a searched and reasoned answer takes
 longer than CloudFront's 30 seconds to first byte.
 
+> **Amended 2026-12-05 (answer-quality prototype, #124).** Measured: an answer takes 35 to 45
+> seconds, its first byte arrives within 5, and nothing readable arrives for the first 16 to 25
+> while the model thinks and searches. The longest silence in the model's stream was 18 seconds, so
+> Compass's own stream sends a keep-alive and does not rely on the model's pace. The answer is one
+> JSON document, the prose a field within it and the figures a flat list: prose followed by a tool
+> call lost the prose, and a schema nesting twelve figures was refused as too large. So the schema
+> does not guarantee that every figure is present; Compass checks it. Two searches per request, on
+> the basic web search tool: on the newer one, which searches through code, a cap of two was spent
+> on a repeated first attempt and the answer came back unsourced.
+
 ## Consequences
 
 - ADR 0006 is amended: "no warnings on individual inputs" now means no *unprompted* ones.
@@ -85,6 +107,9 @@ longer than CloudFront's 30 seconds to first byte.
   Identity's nor a Projection's.
 - The allow-list is the only control over source quality, and investor-relations sites cannot be on
   it, since each Company has its own domain.
+- An answer can be complete, in bounds and wholly unsourced: with no search result to rest on, the
+  model says so and answers from general knowledge. Two prototype runs did. Whether Compass shows
+  such an answer, flags it or refuses it is open (amended 2026-12-05).
 - A second external dependency with its own secret, and the first one the API runs without.
 - Alternatives turned down: Review only, with no figures of its own (the user wanted to see how a
   figure was reached); Compass's figures alone with no web search (answers would stop at the
