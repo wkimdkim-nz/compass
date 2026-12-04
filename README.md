@@ -260,7 +260,7 @@ rendered page can, and the SPA's own seam already owns the rest:
 scripts/smoke-deployed.sh
 ```
 
-Eleven assertions, and [`infra/README.md`](infra/README.md) describes them — including the two
+Fifteen assertions, and [`infra/README.md`](infra/README.md) describes them — including the two
 results that read backwards, where the direct-origin assertion passes by *failing* and a cache hit
 on any `/api/*` response fails the whole run.
 
