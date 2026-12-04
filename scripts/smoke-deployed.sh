@@ -14,8 +14,9 @@
 # the ones that present as "the app is broken" with no obvious cause — above all CloudFront
 # stripping cookies, where the SPA renders perfectly and every authenticated call 401s.
 #
-# It cleans up nothing. Teardown is the cleanup (`terraform -chdir=infra/app destroy`), and each
-# run mints a fresh unique email so repeated runs never collide on the unique-username constraint.
+# It leaves its two users behind. Teardown is the cleanup (`terraform -chdir=infra/app destroy`), and
+# each run mints a fresh unique email so repeated runs never collide on the unique-username
+# constraint. The projection it saves is gone by the end only because the delete is under test.
 #
 # Needs: bash, curl (built with telnet://, as every mainstream build is — assertion 2 says why), jq,
 # and `aws` with a session that can update and describe the ECS service — the last assertion
@@ -117,7 +118,7 @@ apex="${apex%%/*}"
 ORIGIN_HOSTNAME="${ORIGIN_HOSTNAME:-api-origin.${apex}}"
 
 # The AWS session is a *precondition*, not an assertion, so it is checked here rather than being
-# discovered at assertion 11 after ten passes have already been printed. Same exit code as a
+# discovered at assertion 15 after fourteen passes have already been printed. Same exit code as a
 # missing command, for the same reason: it is a fact about this laptop, not about the deployment.
 command -v aws >/dev/null || { echo "missing required command: aws" >&2; exit 2; }
 aws() { command aws --region "$REGION" "$@"; }
@@ -452,6 +453,65 @@ fi
   "returned ${status} to ${email_b}, who has saved nothing: $(head -c 300 "$body_path")"
 pass "${email_a}'s assumptions over a live price of ${live_price}; a 404 to ${email_b}"
 
+# 11 — The list the landing page and My projections both read. It is answered from the database
+#      alone, so it is the one projection route a wrong owner filter would leak through *wholesale*:
+#      every user's tickers, not one. The second user, who has saved nothing, must see nothing.
+step "GET /api/projections lists the saved projection to its owner only (catches: a list route that is missing, or one that is not scoped to the caller)"
+if ! http GET "$base_url/api/projections" -b "$jar_a" -c "$jar_a"; then
+  fail "listing projections answers" "$(curl_failed)"
+fi
+[[ "$status" == "200" ]] || fail "GET /api/projections returns 200" "returned ${status}, body: $(head -c 300 "$body_path")"
+[[ "$(json 'map(.ticker) | join(",")')" == "$TICKER" ]] || fail "the owner's list is the one projection they saved" \
+  "expected [${TICKER}], got $(json 'map(.ticker) | tostring')"
+
+if ! http GET "$base_url/api/projections" -b "$jar_b" -c "$jar_b"; then
+  fail "the second user's list answers" "$(curl_failed)"
+fi
+[[ "$status" == "200" ]] || fail "the second user's list returns 200" "returned ${status}"
+[[ "$(json 'tojson')" == "[]" ]] || fail "the second user's list is an empty array" \
+  "${email_b} has saved nothing and was answered $(head -c 300 "$body_path") — the list is not scoped to the caller, or is not the array the contract promises"
+pass "${email_a} lists ${TICKER}; ${email_b} lists nothing"
+
+# 12 — The first DELETE of the run.
+#      ⚠️ CloudFront answers a method its behaviour does not allow with a 403 of its own, before the
+#      origin sees it — so a narrowed `allowed_methods` on /api/* looks exactly like an authorisation
+#      bug. The second user tries first: a 404 there is the owner scoping on the route that destroys.
+step "DELETE /api/projections/${TICKER} returns 204 to its owner and 404 to anyone else (catches: CloudFront refusing DELETE, or one user deleting another's projection)"
+if ! http DELETE "$base_url/api/projections/${TICKER}" -b "$jar_b" -c "$jar_b"; then
+  fail "the second user's delete answers" "$(curl_failed)"
+fi
+[[ "$status" == "404" ]] || fail "the projection is a 404 to the second user's delete" \
+  "returned ${status} to ${email_b}, who owns nothing: $(head -c 300 "$body_path"). This is the first DELETE of the run, so a 403 with no ProblemDetails is CloudFront: the /api/* behaviour's allowed_methods no longer include DELETE."
+
+if ! http DELETE "$base_url/api/projections/${TICKER}" -b "$jar_a" -c "$jar_a"; then
+  fail "deleting the projection answers" "$(curl_failed)"
+fi
+[[ "$status" == "204" ]] || fail "DELETE /api/projections/${TICKER} returns 204" \
+  "returned ${status}, body: $(head -c 300 "$body_path")"
+pass "a 404 to ${email_b}, then a 204 to ${email_a}"
+
+# 13 — The 204 is the API's word; this is the database's. A delete that answered without removing
+#      the row would leave the projection on the landing page and in My projections after the toast
+#      said it was gone.
+step "The list is empty after the delete (catches: a delete that answers 204 and leaves the row)"
+if ! http GET "$base_url/api/projections" -b "$jar_a" -c "$jar_a"; then
+  fail "listing projections after the delete answers" "$(curl_failed)"
+fi
+[[ "$status" == "200" ]] || fail "GET /api/projections returns 200 after the delete" "returned ${status}"
+[[ "$(json 'tojson')" == "[]" ]] || fail "the owner's list is an empty array" "answered: $(head -c 300 "$body_path")"
+pass "${email_a} lists nothing"
+
+# 14 — The calculator's read is the other way a projection comes back: reopening the ticker. It
+#      must now answer as it would for a ticker never saved, which is what puts the calculator back
+#      on the lookup's seeded scenarios rather than on the deleted assumptions.
+step "GET /api/projections/${TICKER} returns 404 after the delete (catches: the calculator reopening a deleted projection)"
+if ! http GET "$base_url/api/projections/${TICKER}" -b "$jar_a" -c "$jar_a"; then
+  fail "reading the deleted projection answers" "$(curl_failed)"
+fi
+[[ "$status" == "404" ]] || fail "the deleted projection is a 404 to its former owner" \
+  "returned ${status}: $(head -c 300 "$body_path")"
+pass "404"
+
 # The running task ARNs of the service, or a failed assertion. ⚠️ A failed `list-tasks` is reported
 # as what it is and never folded into "found none": an expired session, a missing ecs:ListTasks
 # permission and throttling all fail the command, and each would otherwise be blamed on the cluster
@@ -469,7 +529,7 @@ running_tasks() {
   printf '%s' "$arns"
 }
 
-# 11 — The most expensive assertion, and the last, because it is the only one that changes anything.
+# 15 — The most expensive assertion, and the last, because it is the only one that changes the deployment.
 #
 #     A forced deployment starts a *second* task before the first is stopped — the service runs at
 #     desired count 1 with ECS's default minimum-healthy 100% — so the session issued by the old
@@ -505,4 +565,4 @@ fi
 pass "the cookie issued before the deployment is still valid on the new task"
 
 printf '\n\033[32mAll %d assertions passed.\033[0m %s is working.\n' "$assertion" "$base_url"
-printf 'Nothing was cleaned up: teardown is the cleanup (terraform -chdir=infra/app destroy).\n'
+printf 'The two users were left behind: teardown is the cleanup (terraform -chdir=infra/app destroy).\n'
