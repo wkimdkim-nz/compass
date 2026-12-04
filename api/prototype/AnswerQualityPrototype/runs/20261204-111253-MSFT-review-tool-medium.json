@@ -1,0 +1,123 @@
+{
+  "ticker": "MSFT",
+  "kind": "review",
+  "structure": "tool",
+  "effort": "medium",
+  "maxSearches": 5,
+  "model": "claude-opus-5-5",
+  "startedUtc": "2026-12-04T11:12:52.9792350Z",
+  "apiError": "400 The following domains are not accessible to our user agent: [\u0027apnews.com\u0027, \u0027reuters.com\u0027]. Read more: https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler (request_id: req_011ChgaxoeVSMMxrXUVM26fy, path: /v1/messages, type: invalid_request_error)",
+  "stopReason": "(stream ended without one)",
+  "refusal": null,
+  "seconds": {
+    "firstByte": null,
+    "firstProse": null,
+    "total": 0.3,
+    "longestSilence": 0,
+    "longestSilenceBefore": ""
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "webSearchRequests": 0,
+    "costUsd": 0
+  },
+  "search": {
+    "queries": [],
+    "errors": [],
+    "resultsByDomain": {},
+    "results": [],
+    "citationsInProse": []
+  },
+  "check": {
+    "figures": 0,
+    "figuresWithASource": 0,
+    "problems": [
+      "no structured figures arrived"
+    ]
+  },
+  "prose": "",
+  "figures": null,
+  "sent": {
+    "today": "2026-12-04",
+    "company": {
+      "ticker": "MSFT",
+      "name": "MICROSOFT CORP",
+      "cik": 789019
+    },
+    "baseFacts": {
+      "currentPrice": 467.11,
+      "ttmRevenue": 346445000000,
+      "dilutedShares": 7446000000,
+      "currentNetMargin": 0.4116988266535814,
+      "figuresTo": "2026-09-30"
+    },
+    "filedHistory": [
+      {
+        "fiscalYearEnd": "2022-06-30",
+        "revenue": 198270000000,
+        "netIncome": 72738000000,
+        "dilutedShares": 7540000000
+      },
+      {
+        "fiscalYearEnd": "2023-06-30",
+        "revenue": 211915000000,
+        "netIncome": 72361000000,
+        "dilutedShares": 7472000000
+      },
+      {
+        "fiscalYearEnd": "2024-06-30",
+        "revenue": 245122000000,
+        "netIncome": 88136000000,
+        "dilutedShares": 7469000000
+      },
+      {
+        "fiscalYearEnd": "2025-06-30",
+        "revenue": 281724000000,
+        "netIncome": 101832000000,
+        "dilutedShares": 7465000000
+      },
+      {
+        "fiscalYearEnd": "2026-06-30",
+        "revenue": 331839000000,
+        "netIncome": 133749000000,
+        "dilutedShares": 7453000000
+      }
+    ],
+    "horizonYears": {
+      "bear": 5,
+      "base": 5,
+      "bull": 5
+    },
+    "userAssumptions": {
+      "bear": {
+        "growthRate": 0.0687057367650793,
+        "futureNetMargin": 0.4116988266535814,
+        "exitMultiple": {
+          "kind": "pe",
+          "value": 24.38530936472436
+        },
+        "dilutionRate": -0.0028971815758940256
+      },
+      "base": {
+        "growthRate": 0.2748229470603172,
+        "futureNetMargin": 0.4116988266535814,
+        "exitMultiple": {
+          "kind": "pe",
+          "value": 24.38530936472436
+        },
+        "dilutionRate": -0.0028971815758940256
+      },
+      "bull": {
+        "growthRate": 0.20611721029523788,
+        "futureNetMargin": null,
+        "exitMultiple": {
+          "kind": "pe",
+          "value": null
+        },
+        "dilutionRate": -0.0028971815758940256
+      }
+    }
+  }
+}

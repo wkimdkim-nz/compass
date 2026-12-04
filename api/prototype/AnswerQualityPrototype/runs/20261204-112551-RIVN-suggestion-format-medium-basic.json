@@ -1,0 +1,322 @@
+{
+  "ticker": "RIVN",
+  "kind": "suggestion",
+  "structure": "format",
+  "effort": "medium",
+  "maxSearches": 2,
+  "searchTool": "basic",
+  "model": "claude-opus-5-5",
+  "startedUtc": "2026-12-04T11:25:16.6278780Z",
+  "stopReason": "\u0022end_turn\u0022",
+  "refusal": null,
+  "seconds": {
+    "firstByte": 1.4,
+    "firstProse": 16.4,
+    "total": 34.7,
+    "longestSilence": 12.2,
+    "longestSilenceBefore": "thinking delta"
+  },
+  "usage": {
+    "inputTokens": 21241,
+    "outputTokens": 3690,
+    "cacheReadTokens": 0,
+    "webSearchRequests": 2,
+    "costUsd": 0.1788
+  },
+  "search": {
+    "queries": [
+      "{\u0022query\u0022: \u0022Rivian third quarter 2026 results\u0022}",
+      "{\u0022query\u0022: \u0022Rivian Q3 2026 earnings call transcript\u0022}"
+    ],
+    "errors": [],
+    "resultsByDomain": {
+      "sec.gov": 10,
+      "fool.com": 6,
+      "cnbc.com": 2
+    },
+    "results": [
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/1874178/000187417826000065/ex-9913q26rivianearningspr.htm",
+        "title": "Document",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000065/ex-9913q26rivianearningspr.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000057/ex-9913q26deliveryproducti.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000065/ex-9923q26rivianearnings.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/10/30/rivian-rivn-q3-2026-earnings-call-transcript/",
+        "title": "Rivian (RIVN) Q3 2026 Earnings Call Transcript",
+        "pageAge": "34 days ago"
+      },
+      {
+        "url": "https://www.cnbc.com/2026/10/29/rivian-rivn-earnings-q3-2026.html",
+        "title": "Rivian third-quarter earnings beat estimates as software revenue, R2 deliveries rise",
+        "pageAge": "35 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/1874178/000187417826000007/ex-991pressrelease4q25earn.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.cnbc.com/2026/10/02/q3-vehicle-deliveries.html",
+        "title": "Rivian tops Q3 delivery expectations, reconfirms 2026 guidance",
+        "pageAge": "62 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000053/ex-9912q26rivianearningspr.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://fool.com/earnings/call-transcripts/2026/10/30/rivian-rivn-q3-2026-earnings-call-transcript/?amp=\u0026amp=\u0026amp=\u0026amp=",
+        "title": "Rivian (RIVN) Q3 2026 Earnings Call Transcript",
+        "pageAge": "34 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/takeaways/2026/10/31/rivian-q3-earnings-3-key-takeaways-for-long-term-investors/",
+        "title": "Rivian Q3 Earnings: 3 Key Takeaways for Long-Term Investors",
+        "pageAge": "33 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2022/09/22/why-rivian-lucid-and-nikola-stocks-tanked-today/",
+        "title": "Why Rivian, Lucid, and Nikola Stocks Tanked Today",
+        "pageAge": "1533 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2023/04/15/analyst-rivian-needs-more-money/",
+        "title": "Analyst: Rivian Needs More Money",
+        "pageAge": "1328 days ago"
+      },
+      {
+        "url": "https://fool.com/investing/2025/08/09/better-buy-rivian-vs-ford/?amp=\u0026amp=\u0026amp=\u0026amp=",
+        "title": "Better Buy: Rivian vs. Ford",
+        "pageAge": "481 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000065/ex-9923q26rivianearnings.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000053/ex-9922q26rivianearnings.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000033/ex-9921q26rivianearnings.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000057/ex-9913q26deliveryproducti.htm",
+        "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026",
+        "pageAge": null
+      }
+    ],
+    "citationsInProse": []
+  },
+  "check": {
+    "figures": 12,
+    "figuresWithASource": 6,
+    "problems": []
+  },
+  "prose": "Rivian is still losing money, but the losses are getting smaller and sales have picked up. In its third-quarter 2026 release, filed with the SEC on October 29, 2026, the company reported $2.155 billion of revenue, 38% more than a year earlier. Deliveries rose 46%. The new, cheaper R2 SUV was already its best-selling model, and management raised its 2026 guidance on every measure. The net loss fell to about $913 million, from $1.17 billion a year before. Gross profit was $176 million. Rivian finished the quarter with about $5.5 billion in cash and cash-like investments. Its filed history is mixed: revenue grew only 12% in 2024 and 8% in 2025, and the share count rose from 947 million to about 1.45 billion in under three years. That rise matters because each share now owns a smaller slice of the company. I used price-to-sales (company value divided by yearly revenue) in all three scenarios. Rivian has never earned a profit, so a price-to-earnings multiple five years out would be guesswork built on top of guesswork. The range is wide on purpose. In the bear case, R2 sales fade and Rivian keeps issuing shares to stay funded. In the base case, R2 and the Georgia plant deliver solid but uneven growth. In the bull case, R2 succeeds widely and Rivian\u0027s software and self-driving work make investors value it more like a tech company than a carmaker. These are teaching scenarios to show you a range, not a prediction or investment advice.",
+  "figures": {
+    "summary": "Rivian is still losing money, but the losses are getting smaller and sales have picked up. In its third-quarter 2026 release, filed with the SEC on October 29, 2026, the company reported $2.155 billion of revenue, 38% more than a year earlier. Deliveries rose 46%. The new, cheaper R2 SUV was already its best-selling model, and management raised its 2026 guidance on every measure. The net loss fell to about $913 million, from $1.17 billion a year before. Gross profit was $176 million. Rivian finished the quarter with about $5.5 billion in cash and cash-like investments. Its filed history is mixed: revenue grew only 12% in 2024 and 8% in 2025, and the share count rose from 947 million to about 1.45 billion in under three years. That rise matters because each share now owns a smaller slice of the company. I used price-to-sales (company value divided by yearly revenue) in all three scenarios. Rivian has never earned a profit, so a price-to-earnings multiple five years out would be guesswork built on top of guesswork. The range is wide on purpose. In the bear case, R2 sales fade and Rivian keeps issuing shares to stay funded. In the base case, R2 and the Georgia plant deliver solid but uneven growth. In the bull case, R2 succeeds widely and Rivian\u0027s software and self-driving work make investors value it more like a tech company than a carmaker. These are teaching scenarios to show you a range, not a prediction or investment advice.",
+    "bear": {
+      "growthRate": {
+        "value": 0.08,
+        "rationale": "This assumes revenue grows about 8% a year, roughly what Rivian managed in 2025 before R2 arrived. For this to happen, R2 demand would have to cool once early buyers are served, or EV demand and tax incentives would have to weaken. That would leave the company growing slowly even though it spent heavily on new products.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000065/ex-9913q26rivianearningspr.htm",
+            "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026"
+          }
+        ]
+      },
+      "futureNetMargin": {
+        "value": -0.1,
+        "rationale": "In this case Rivian is still losing about 10 cents on every dollar of sales in five years. That is better than the roughly 46-cent loss today and the even larger losses in every year since 2021. Compass ignores this number here because the bear exit multiple is price-to-sales, but it explains why a profit-based multiple would not work.",
+        "basis": "general_knowledge",
+        "sources": []
+      },
+      "exitMultiple": {
+        "value": 0.8,
+        "rationale": "Investors pay more for each dollar of sales when they expect those sales to grow quickly and eventually turn into profit. With growth near 8% and losses continuing, the market might value Rivian at about 0.8 times its yearly sales, which is near what slow, low-margin carmakers get. Rivian is valued at about 2.7 times its sales today, so this would be a large drop. This figure is based on my general knowledge of carmaker valuations, which may be out of date.",
+        "basis": "general_knowledge",
+        "sources": [],
+        "kind": "ps"
+      },
+      "dilutionRate": {
+        "value": 0.1,
+        "rationale": "Dilution means the company issues new shares, so each existing share owns a smaller piece. Rivian\u0027s share count grew about 17% in 2025 and has kept climbing in 2026. Its $5.5 billion cash pile would run down faster if losses continue, so this case assumes about 10% more shares each year to raise money.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.cnbc.com/2026/10/29/rivian-rivn-earnings-q3-2026.html",
+            "title": "Rivian third-quarter earnings beat estimates as software revenue, R2 deliveries rise"
+          }
+        ]
+      },
+      "_compassOutputs": {
+        "futurePrice": 3.27,
+        "x": 0.27,
+        "cagr": -0.2316
+      }
+    },
+    "base": {
+      "growthRate": {
+        "value": 0.2,
+        "rationale": "This assumes revenue grows about 20% a year. That is well above Rivian\u0027s 8 to 12% in 2024 and 2025, but below the 38% it reported in the third quarter of 2026. For this to happen, R2 would need to keep selling well and the planned Georgia plant would need to add capacity on roughly the timeline the company has described, with some slippage.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0001874178/000187417826000065/ex-9913q26rivianearningspr.htm",
+            "title": "Rivian Automotive, Inc. / DE - Form 8-K - FY2026"
+          },
+          {
+            "url": "https://www.fool.com/earnings/call-transcripts/2026/10/30/rivian-rivn-q3-2026-earnings-call-transcript/",
+            "title": "Rivian (RIVN) Q3 2026 Earnings Call Transcript"
+          }
+        ]
+      },
+      "futureNetMargin": {
+        "value": 0.03,
+        "rationale": "In this case Rivian has just turned a small profit, about 3 cents per dollar of sales. That would be a huge swing from the roughly 46-cent loss today. Compass ignores this number in this scenario because the exit multiple is price-to-sales. It is my general-knowledge estimate and may be out of date.",
+        "basis": "general_knowledge",
+        "sources": []
+      },
+      "exitMultiple": {
+        "value": 1.5,
+        "rationale": "With about 20% yearly growth and only thin profits, investors would likely pay more than they do for a mature carmaker, but less than today\u0027s roughly 2.7 times sales. Today\u0027s price already assumes a lot of future success. About 1.5 times sales reflects a company that has shown it can grow but has not yet shown it can make much money. This figure rests on my general knowledge and may be out of date.",
+        "basis": "general_knowledge",
+        "sources": [],
+        "kind": "ps"
+      },
+      "dilutionRate": {
+        "value": 0.06,
+        "rationale": "This assumes the share count grows about 6% a year. That is slower than the jumps of recent years, because shrinking losses mean less need to raise cash. Stock-based pay to employees and some fundraising would still add shares. Rivian lowered its 2026 spending on factories and equipment, and its losses are narrowing, which supports a slower pace.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://fool.com/earnings/call-transcripts/2026/10/30/rivian-rivn-q3-2026-earnings-call-transcript/?amp=\u0026amp=\u0026amp=\u0026amp=",
+            "title": "Rivian (RIVN) Q3 2026 Earnings Call Transcript"
+          }
+        ]
+      },
+      "_compassOutputs": {
+        "futurePrice": 12.5,
+        "x": 1.02,
+        "cagr": 0.0047
+      }
+    },
+    "bull": {
+      "growthRate": {
+        "value": 0.32,
+        "rationale": "This assumes revenue grows about 32% a year for five years, close to the 38% pace of the latest quarter. That rate has never lasted a full year in Rivian\u0027s filed history after the 2023 ramp-up. For this to happen, R2 would have to become a mainstream hit, the Georgia plant would need to open on time, and software and services revenue would need to keep climbing.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.cnbc.com/2026/10/29/rivian-rivn-earnings-q3-2026.html",
+            "title": "Rivian third-quarter earnings beat estimates as software revenue, R2 deliveries rise"
+          }
+        ]
+      },
+      "futureNetMargin": {
+        "value": 0.08,
+        "rationale": "In this case Rivian earns about 8 cents of profit per dollar of sales, a healthy level for a carmaker. It would need large factory volumes and high-margin software to get there. Compass ignores this number here because the exit multiple is price-to-sales. It is my general-knowledge estimate and may be out of date.",
+        "basis": "general_knowledge",
+        "sources": []
+      },
+      "exitMultiple": {
+        "value": 3.0,
+        "rationale": "A company still growing about 30% a year with improving profits can keep a high multiple, because investors expect much bigger sales later. At about 3 times sales, slightly above today\u0027s roughly 2.7, the market would be valuing Rivian partly as a technology company, which depends on its self-driving and software plans paying off. This figure is based on my general knowledge and may be out of date.",
+        "basis": "general_knowledge",
+        "sources": [],
+        "kind": "ps"
+      },
+      "dilutionRate": {
+        "value": 0.03,
+        "rationale": "If Rivian becomes profitable, it can pay for growth with its own cash instead of selling new shares. In that case dilution would slow to about 3% a year, mostly from employee stock pay. That would be far below the 17% or more seen recently. The company\u0027s $5.5 billion cash cushion and planned Department of Energy loan make this plausible, but it is not guaranteed.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/1874178/000187417826000065/ex-9913q26rivianearningspr.htm",
+            "title": "Document"
+          }
+        ]
+      },
+      "_compassOutputs": {
+        "futurePrice": 46.47,
+        "x": 3.81,
+        "cagr": 0.3065
+      }
+    }
+  },
+  "sent": {
+    "today": "2026-12-04",
+    "company": {
+      "ticker": "RIVN",
+      "name": "Rivian Automotive, Inc. / DE",
+      "cik": 1874178
+    },
+    "baseFacts": {
+      "currentPrice": 12.21,
+      "ttmRevenue": 6480000000,
+      "dilutedShares": 1446000000,
+      "currentNetMargin": -0.4587962962962963,
+      "figuresTo": "2026-09-30"
+    },
+    "filedHistory": [
+      {
+        "fiscalYearEnd": "2021-12-31",
+        "revenue": 55000000,
+        "netIncome": -4688000000,
+        "dilutedShares": 204000000
+      },
+      {
+        "fiscalYearEnd": "2022-12-31",
+        "revenue": 1658000000,
+        "netIncome": -6752000000,
+        "dilutedShares": 913000000
+      },
+      {
+        "fiscalYearEnd": "2023-12-31",
+        "revenue": 4434000000,
+        "netIncome": -5432000000,
+        "dilutedShares": 947000000
+      },
+      {
+        "fiscalYearEnd": "2024-12-31",
+        "revenue": 4970000000,
+        "netIncome": -4747000000,
+        "dilutedShares": 1013000000
+      },
+      {
+        "fiscalYearEnd": "2025-12-31",
+        "revenue": 5387000000,
+        "netIncome": -3646000000,
+        "dilutedShares": 1186000000
+      }
+    ],
+    "horizonYears": {
+      "bear": 5,
+      "base": 5,
+      "bull": 5
+    }
+  }
+}

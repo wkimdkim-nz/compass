@@ -11,7 +11,7 @@
 // Run from the repository root (needs ANTHROPIC_API_KEY; each request costs real money):
 //   dotnet run --project api/prototype/AnswerQualityPrototype                  the standard matrix, 5 requests
 //   dotnet run --project api/prototype/AnswerQualityPrototype -- --dry-run     no model call: print the prompt
-//   dotnet run --project api/prototype/AnswerQualityPrototype -- NVDA --kind review --structure tool --effort low --max-searches 3
+//   dotnet run --project api/prototype/AnswerQualityPrototype -- NVDA --kind review --structure tool --effort low --max-searches 3 --search basic
 //
 // The company figures come from Compass's own ticker lookup (EDGAR and Finnhub through the API's
 // user secrets), so the prompt carries exactly what the real feature would send.
@@ -41,7 +41,10 @@ const int DailyLimit = 10;
 const double MonthlyBudget = 20.00;
 const double CloudFrontSilenceLimitSeconds = 30;
 
-string[] allowList = ["sec.gov", "reuters.com", "apnews.com", "cnbc.com", "fool.com"];
+// FINDING (run of 2026-12-04): reuters.com and apnews.com cannot be on the allow-list. Both block
+// Anthropic's crawler, and the API refuses the whole request with a 400 when either is listed.
+// Override with --allow a.com,b.com to try other outlets.
+string[] defaultAllowList = ["sec.gov", "cnbc.com", "fool.com"];
 
 var flags = new Dictionary<string, string>();
 var tickers = new List<string>();
@@ -54,6 +57,8 @@ for (var i = 0; i < args.Length; i++)
 // A large cap, a small cap and a loss-maker.
 if (tickers.Count == 0) tickers = ["MSFT", "YELP", "RIVN"];
 
+var allowList = flags.TryGetValue("allow", out var allowed) ? allowed.Split(',', StringSplitOptions.TrimEntries) : defaultAllowList;
+var searchTool = flags.GetValueOrDefault("search", "dynamic");
 var dryRun = flags.ContainsKey("dry-run");
 var effort = flags.GetValueOrDefault("effort", "medium");
 var maxSearches = int.Parse(flags.GetValueOrDefault("max-searches", "5"));
@@ -177,56 +182,36 @@ const string ReviewInstruction = """
 
 // ---- the answer's shape, used by both structures ---------------------------------------------
 
-static JsonObject FigureSchema(bool review, bool withKind)
-{
-    var properties = new JsonObject();
-    var required = new JsonArray();
-    void Add(string name, JsonNode schema) { properties[name] = schema; required.Add(name); }
-
-    if (review) Add("verdict", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("agree", "disagree", "was_blank") });
-    if (withKind) Add("kind", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("pe", "ps") });
-    Add("value", new JsonObject { ["type"] = "number", ["description"] = withKind ? "The multiple itself, e.g. 22.5." : "A decimal: 0.10 means 10%." });
-    Add("rationale", new JsonObject { ["type"] = "string" });
-    Add("basis", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("sourced", "general_knowledge") });
-    Add("sources", new JsonObject
-    {
-        ["type"] = "array",
-        ["items"] = new JsonObject
-        {
-            ["type"] = "object",
-            ["properties"] = new JsonObject
-            {
-                ["title"] = new JsonObject { ["type"] = "string" },
-                ["url"] = new JsonObject { ["type"] = "string" },
-            },
-            ["required"] = new JsonArray("title", "url"),
-            ["additionalProperties"] = false,
-        },
-    });
-    return new JsonObject { ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false };
-}
-
+// FINDING (run of 2026-12-04): the first shape, bear/base/bull each holding four figure objects,
+// was refused by the API in both structures: "The compiled grammar is too large". Twelve copies
+// of the figure object is more than constrained decoding will compile. So the answer is a flat
+// list of one small figure object, and "all twelve present, none twice" is checked on Compass's
+// side, not by the schema.
 static JsonObject AnswerSchema(bool review, bool withSummary)
 {
-    JsonObject Scenario() => new()
-    {
-        ["type"] = "object",
-        ["properties"] = new JsonObject
-        {
-            ["growthRate"] = FigureSchema(review, withKind: false),
-            ["futureNetMargin"] = FigureSchema(review, withKind: false),
-            ["exitMultiple"] = FigureSchema(review, withKind: true),
-            ["dilutionRate"] = FigureSchema(review, withKind: false),
-        },
-        ["required"] = new JsonArray("growthRate", "futureNetMargin", "exitMultiple", "dilutionRate"),
-        ["additionalProperties"] = false,
-    };
+    var figure = new JsonObject();
+    var figureRequired = new JsonArray();
+    void Add(string name, JsonNode schema) { figure[name] = schema; figureRequired.Add(name); }
+
+    Add("scenario", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("bear", "base", "bull") });
+    Add("guess", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("growthRate", "futureNetMargin", "exitMultiple", "dilutionRate") });
+    if (review) Add("verdict", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("agree", "disagree", "was_blank") });
+    Add("value", new JsonObject { ["type"] = "number", ["description"] = "A decimal for a rate or margin (0.10 means 10%); the multiple itself for exitMultiple (e.g. 22.5)." });
+    Add("multipleKind", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("pe", "ps", "none"), ["description"] = "pe or ps for exitMultiple; none for the other guesses." });
+    Add("rationale", new JsonObject { ["type"] = "string" });
+    Add("basis", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("sourced", "general_knowledge") });
+    Add("sources", new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "URLs from your search results. Empty when the basis is general_knowledge." });
 
     var properties = new JsonObject();
     var required = new JsonArray();
     if (withSummary) { properties["summary"] = new JsonObject { ["type"] = "string" }; required.Add("summary"); }
-    // Three named properties and not an array, so that a missing Scenario is a schema violation.
-    foreach (var name in new[] { "bear", "base", "bull" }) { properties[name] = Scenario(); required.Add(name); }
+    properties["figures"] = new JsonObject
+    {
+        ["type"] = "array",
+        ["description"] = "Exactly twelve: each of the four guesses for each of bear, base and bull.",
+        ["items"] = new JsonObject { ["type"] = "object", ["properties"] = figure, ["required"] = figureRequired, ["additionalProperties"] = false },
+    };
+    required.Add("figures");
     return new JsonObject { ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false };
 }
 
@@ -264,7 +249,7 @@ foreach (var (ticker, kind, structure) in plan)
     var userMessage = $"Compass's figures for the company, as JSON (raw values, decimals for rates):\n\n{request.ToJsonString(web)}";
     var schema = AnswerSchema(review, withSummary: structure == "format");
 
-    Console.WriteLine($"\n================ {ticker} · {kind} · {structure} · effort {effort} · up to {maxSearches} searches ================");
+    Console.WriteLine($"\n================ {ticker} · {kind} · {structure} · effort {effort} · up to {maxSearches} searches ({searchTool}) ================");
     if (dryRun)
     {
         Console.WriteLine($"--- system ---\n{system}\n--- user ---\n{userMessage}\n--- schema ---\n{schema.ToJsonString(web)}");
@@ -273,14 +258,20 @@ foreach (var (ticker, kind, structure) in plan)
 
     List<ToolUnion> tools =
     [
-        new ToolUnion(new WebSearchTool20260209 { AllowedDomains = [.. allowList], MaxUses = maxSearches }),
+        // FINDING (runs of 2026-12-04): with the 20260209 tool the model searches by writing code, and in
+        // every run its first batch misread the result type and was repeated. With a cap of 2 the
+        // repeat used the cap up and the answer came back unsourced, at US$0.19. --search basic
+        // tries the older tool, where a search is a plain tool call with no code in between.
+        searchTool == "basic"
+            ? new ToolUnion(new WebSearchTool20250305 { AllowedDomains = [.. allowList], MaxUses = maxSearches })
+            : new ToolUnion(new WebSearchTool20260209 { AllowedDomains = [.. allowList], MaxUses = maxSearches }),
     ];
     if (structure == "tool")
     {
         tools.Add(new Tool
         {
             Name = "propose_figures",
-            Description = "Hand Compass the proposed figures for bear, base and bull, each with its Rationale and sources. Call once, after the prose.",
+            Description = "Hand Compass the proposed figures for bear, base and bull, all twelve in one call, each with its Rationale and sources. Call once, after the prose.",
             InputSchema = InputSchema.FromRawUnchecked(AsRaw(schema)),
             Strict = true,
         });
@@ -303,7 +294,7 @@ foreach (var (ticker, kind, structure) in plan)
 
     var run = new JsonObject
     {
-        ["ticker"] = ticker, ["kind"] = kind, ["structure"] = structure, ["effort"] = effort, ["maxSearches"] = maxSearches,
+        ["ticker"] = ticker, ["kind"] = kind, ["structure"] = structure, ["effort"] = effort, ["maxSearches"] = maxSearches, ["searchTool"] = searchTool,
         ["model"] = ModelId, ["startedUtc"] = DateTime.UtcNow.ToString("O"),
     };
     runs.Add(run);
@@ -425,6 +416,41 @@ foreach (var (ticker, kind, structure) in plan)
     catch (JsonException) { problems.Add("the structured figures are not valid JSON"); }
     if (figures is null && problems.Count == 0) problems.Add("no structured figures arrived");
 
+    // The flat list, regrouped as scenario -> guess -> figure for the checks below and for the saved run.
+    if (figures is not null)
+    {
+        var titles = searchResults.GroupBy(r => Normalise(r.Url)).ToDictionary(g => g.Key, g => g.First().Title);
+        var grouped = new JsonObject();
+        if (figures["summary"] is { } summary) grouped["summary"] = summary.DeepClone();
+        foreach (var item in figures["figures"]?.AsArray() ?? [])
+        {
+            var scenarioName = item?["scenario"]?.GetValue<string>() ?? "?";
+            var guess = item?["guess"]?.GetValue<string>() ?? "?";
+            if (grouped[scenarioName] is not JsonObject scenario) grouped[scenarioName] = scenario = new JsonObject();
+            if (scenario.ContainsKey(guess)) { problems.Add($"{scenarioName}.{guess}: given twice"); continue; }
+            var figure = new JsonObject
+            {
+                ["value"] = item!["value"]?.DeepClone(),
+                ["rationale"] = item["rationale"]?.DeepClone(),
+                ["basis"] = item["basis"]?.DeepClone(),
+                ["sources"] = new JsonArray([.. (item["sources"]?.AsArray() ?? []).Select(u => (JsonNode)new JsonObject
+                {
+                    ["url"] = u?.GetValue<string>(),
+                    ["title"] = titles.GetValueOrDefault(Normalise(u?.GetValue<string>() ?? ""), ""),
+                })]),
+            };
+            if (item["verdict"] is { } verdict) figure["verdict"] = verdict.DeepClone();
+            if (guess == "exitMultiple")
+            {
+                var multipleKind = item["multipleKind"]?.GetValue<string>();
+                figure["kind"] = multipleKind;
+                if (multipleKind is not ("pe" or "ps")) problems.Add($"{scenarioName}.exitMultiple: no pe or ps kind");
+            }
+            scenario[guess] = figure;
+        }
+        figures = grouped;
+    }
+
     var returnedUrls = searchResults.Select(r => Normalise(r.Url)).ToHashSet();
     var figureCount = 0;
     var sourcedCount = 0;
@@ -480,6 +506,9 @@ foreach (var (ticker, kind, structure) in plan)
         }
     }
 
+    // Complete and in bounds is not enough: an answer that found nothing is not what was paid for.
+    if (figureCount > 0 && sourcedCount == 0) problems.Add("no figure has a source: the answer rests on general knowledge alone");
+
     var cost = inputTokens * InputPerMTok / 1e6 + outputTokens * OutputPerMTok / 1e6
         + cacheReadTokens * CacheReadPerMTok / 1e6 + searchRequests * PerSearch;
     var domains = searchResults.GroupBy(r => HostOf(r.Url)).OrderByDescending(g => g.Count())
@@ -514,7 +543,7 @@ foreach (var (ticker, kind, structure) in plan)
     run["figures"] = figures;
     run["sent"] = request;
 
-    var file = Path.Combine(AppContext.BaseDirectory, "../../../runs", $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{ticker}-{kind}-{structure}-{effort}.json");
+    var file = Path.Combine(AppContext.BaseDirectory, "../../../runs", $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{ticker}-{kind}-{structure}-{effort}-{searchTool}.json");
     File.WriteAllText(file, run.ToJsonString(web));
 
     Console.WriteLine($"""
@@ -532,7 +561,9 @@ foreach (var (ticker, kind, structure) in plan)
 
 // ---- what it adds up to ----------------------------------------------------------------------
 
-var measured = runs.Where(r => r["usage"] is not null).ToList();
+// A request the API refused cost nothing and measured nothing, so it stays out of the averages.
+var measured = runs.Where(r => r["usage"] is not null && r["apiError"] is null).ToList();
+if (measured.Count < runs.Count) Console.WriteLine($"\n{runs.Count - measured.Count} of {runs.Count} requests failed before an answer and are left out of the summary.");
 if (measured.Count > 0)
 {
     Console.WriteLine("\n================ summary ================");

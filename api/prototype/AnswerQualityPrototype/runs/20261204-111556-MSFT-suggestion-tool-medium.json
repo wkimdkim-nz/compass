@@ -1,0 +1,492 @@
+{
+  "ticker": "MSFT",
+  "kind": "suggestion",
+  "structure": "tool",
+  "effort": "medium",
+  "maxSearches": 5,
+  "model": "claude-opus-5-5",
+  "startedUtc": "2026-12-04T11:14:55.5883830Z",
+  "stopReason": "\u0022tool_use\u0022",
+  "refusal": null,
+  "seconds": {
+    "firstByte": 3.1,
+    "firstProse": null,
+    "total": 61.1,
+    "longestSilence": 22.2,
+    "longestSilenceBefore": "tool:propose_figures delta"
+  },
+  "usage": {
+    "inputTokens": 48413,
+    "outputTokens": 5016,
+    "cacheReadTokens": 0,
+    "webSearchRequests": 5,
+    "costUsd": 0.344
+  },
+  "search": {
+    "queries": [
+      "{\u0022code\u0022: \u0022import json\\nqs=[\\\u0022Microsoft fiscal 2027 first quarter results\\\u0022,\\\u0022Microsoft earnings call transcript Q1 fiscal 2027\\\u0022,\\\u0022Microsoft quarterly results October 2026 Azure growth\\\u0022]\\nfor q in qs:\\n    r=await web_search({\\\u0022query\\\u0022:q})\\n    for x in r[:5]:\\n        print(x.get(\u0027url\u0027),x.get(\u0027page_age\u0027),x.get(\u0027title\u0027))\\n        print(x.get(\u0027content\u0027,\u0027\u0027)[:500].replace(\u0027\\\\n\u0027,\u0027 \u0027))\\n        print(\u0027--\u0027)\u0022}",
+      "",
+      "{\u0022code\u0022: \u0022r=await web_search({\\\u0022query\\\u0022:qs[0]})\\nprint(type(r), str(r)[:1500])\u0022}",
+      "",
+      "{\u0022code\u0022: \u0022for q in qs\u002B[\\\u0022Microsoft 8-K earnings release sec.gov fiscal 2027\\\u0022]:\\n    r=json.loads(await web_search({\\\u0022query\\\u0022:q}))\\n    for x in r[:5]:\\n        print(x.get(\u0027url\u0027),x.get(\u0027page_age\u0027))\\n        print(x.get(\u0027content\u0027,\u0027\u0027)[:1200].replace(\u0027\\\\n\u0027,\u0027 \u0027))\\n        print(\u0027--\u0027)\u0022}",
+      "",
+      "",
+      "",
+      "{\u0022code\u0022: \u0022try:\\n    d=json.loads(r) if isinstance(r,str) else r\\n    for x in d[:5]:\\n        print(x.get(\u0027url\u0027),x.get(\u0027page_age\u0027))\\n        print(x.get(\u0027content\u0027,\u0027\u0027)[:2500].replace(\u0027\\\\n\u0027,\u0027 \u0027))\\n        print(\u0027--\u0027)\\nexcept Exception as e: print(e)\u0022}"
+    ],
+    "errors": [],
+    "resultsByDomain": {
+      "fool.com": 33,
+      "sec.gov": 10,
+      "cnbc.com": 5
+    },
+    "results": [
+      {
+        "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+        "title": "Microsoft (MSFT) Q1 earnings report 2027",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/10/31/i-graded-microsoft-s-latest-report-on-3-things-here-s-my-verdict-on-the-stock/",
+        "title": "I Graded Microsoft\u0027s Latest Report on 3 Things. Here\u0027s My Verdict on the Stock.",
+        "pageAge": "33 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000051/q1fy27cfocommentary.htm",
+        "title": "CFO Commentary on First Quarter Fiscal 2027 Results",
+        "pageAge": "200 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/takeaways/2026/10/29/microsoft-3-key-takeaways-for-long-term-investors/",
+        "title": "Microsoft: 3 Key Takeaways for Long-Term Investors",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/12/01/microsoft-stock-is-now-down-for-2026-here-s-where-i-stand-on-it/",
+        "title": "Microsoft Stock Is Now Down for 2026. Here\u0027s Where I Stand on It.",
+        "pageAge": "2 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/10/29/microsoft-msft-q1-2027-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2027 Earnings Call Transcript",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/26/tech-stock-sell-off-down-13-is-microsoft-a-buy-now/",
+        "title": "Tech Stock Sell-Off: Down 13%, Is Microsoft a Buy Now?",
+        "pageAge": "7 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/02/microsoft-just-revealed-a-usd677-billion-reason-to-buy-its-stock/",
+        "title": "Microsoft Just Revealed a $677 Billion Reason to Buy Its Stock",
+        "pageAge": "31 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/27/did-billionaire-bill-ackman-lose-confidence-in-microsoft-the-answer-might-surprise-you/",
+        "title": "Did Billionaire Bill Ackman Lose Confidence in Microsoft? The Answer Might Surprise You",
+        "pageAge": "6 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/18/under-ceo-satya-nadella-microsoft-stock-has-soared-at-a-23-annualized-rate-for-12-years-can-the-tech-titan-keep-up-the-pace/",
+        "title": "Under CEO Satya Nadella, Microsoft Stock Has Soared at a 23% Annualized Rate for 12 Years. Can the Tech Titan Keep Up the Pace?",
+        "pageAge": "15 days ago"
+      },
+      {
+        "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+        "title": "Microsoft (MSFT) Q1 earnings report 2027",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/10/31/i-graded-microsoft-s-latest-report-on-3-things-here-s-my-verdict-on-the-stock/",
+        "title": "I Graded Microsoft\u0027s Latest Report on 3 Things. Here\u0027s My Verdict on the Stock.",
+        "pageAge": "33 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000051/q1fy27cfocommentary.htm",
+        "title": "CFO Commentary on First Quarter Fiscal 2027 Results",
+        "pageAge": "200 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/takeaways/2026/10/29/microsoft-3-key-takeaways-for-long-term-investors/",
+        "title": "Microsoft: 3 Key Takeaways for Long-Term Investors",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/12/01/microsoft-stock-is-now-down-for-2026-here-s-where-i-stand-on-it/",
+        "title": "Microsoft Stock Is Now Down for 2026. Here\u0027s Where I Stand on It.",
+        "pageAge": "2 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/10/29/microsoft-msft-q1-2027-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2027 Earnings Call Transcript",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/26/tech-stock-sell-off-down-13-is-microsoft-a-buy-now/",
+        "title": "Tech Stock Sell-Off: Down 13%, Is Microsoft a Buy Now?",
+        "pageAge": "7 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/02/microsoft-just-revealed-a-usd677-billion-reason-to-buy-its-stock/",
+        "title": "Microsoft Just Revealed a $677 Billion Reason to Buy Its Stock",
+        "pageAge": "31 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/27/did-billionaire-bill-ackman-lose-confidence-in-microsoft-the-answer-might-surprise-you/",
+        "title": "Did Billionaire Bill Ackman Lose Confidence in Microsoft? The Answer Might Surprise You",
+        "pageAge": "6 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/18/under-ceo-satya-nadella-microsoft-stock-has-soared-at-a-23-annualized-rate-for-12-years-can-the-tech-titan-keep-up-the-pace/",
+        "title": "Under CEO Satya Nadella, Microsoft Stock Has Soared at a 23% Annualized Rate for 12 Years. Can the Tech Titan Keep Up the Pace?",
+        "pageAge": "15 days ago"
+      },
+      {
+        "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+        "title": "Microsoft (MSFT) Q1 earnings report 2027",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/10/31/i-graded-microsoft-s-latest-report-on-3-things-here-s-my-verdict-on-the-stock/",
+        "title": "I Graded Microsoft\u0027s Latest Report on 3 Things. Here\u0027s My Verdict on the Stock.",
+        "pageAge": "33 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000051/q1fy27cfocommentary.htm",
+        "title": "CFO Commentary on First Quarter Fiscal 2027 Results",
+        "pageAge": "200 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/takeaways/2026/10/29/microsoft-3-key-takeaways-for-long-term-investors/",
+        "title": "Microsoft: 3 Key Takeaways for Long-Term Investors",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/12/01/microsoft-stock-is-now-down-for-2026-here-s-where-i-stand-on-it/",
+        "title": "Microsoft Stock Is Now Down for 2026. Here\u0027s Where I Stand on It.",
+        "pageAge": "2 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/10/29/microsoft-msft-q1-2027-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2027 Earnings Call Transcript",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/26/tech-stock-sell-off-down-13-is-microsoft-a-buy-now/",
+        "title": "Tech Stock Sell-Off: Down 13%, Is Microsoft a Buy Now?",
+        "pageAge": "7 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/02/microsoft-just-revealed-a-usd677-billion-reason-to-buy-its-stock/",
+        "title": "Microsoft Just Revealed a $677 Billion Reason to Buy Its Stock",
+        "pageAge": "31 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/27/did-billionaire-bill-ackman-lose-confidence-in-microsoft-the-answer-might-surprise-you/",
+        "title": "Did Billionaire Bill Ackman Lose Confidence in Microsoft? The Answer Might Surprise You",
+        "pageAge": "6 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/11/18/under-ceo-satya-nadella-microsoft-stock-has-soared-at-a-23-annualized-rate-for-12-years-can-the-tech-titan-keep-up-the-pace/",
+        "title": "Under CEO Satya Nadella, Microsoft Stock Has Soared at a 23% Annualized Rate for 12 Years. Can the Tech Titan Keep Up the Pace?",
+        "pageAge": "15 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/10/29/microsoft-msft-q1-2027-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2027 Earnings Call Transcript",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/08/07/microsoft-msft-q4-2026-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q4 2026 Earnings Call Transcript",
+        "pageAge": "118 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2024/10/30/microsoft-msft-q1-2025-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2025 Earnings Call Transcript",
+        "pageAge": "764 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2022/10/25/microsoft-msft-q1-2023-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2023 Earnings Call Transcript",
+        "pageAge": "1500 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2025/10/29/microsoft-msft-q1-2026-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q1 2026 Earnings Call Transcript",
+        "pageAge": "400 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2021/01/27/microsoft-msft-q2-2021-earnings-call-transcript/",
+        "title": "Microsoft (MSFT) Q2 2021 Earnings Call Transcript",
+        "pageAge": "2137 days ago"
+      },
+      {
+        "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+        "title": "Microsoft (MSFT) Q1 earnings report 2027",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.fool.com/earnings/call-transcripts/2026/07/30/dxc-dxc-q1-2027-earnings-call-transcript/",
+        "title": "DXC (DXC) Q1 2027 Earnings Call Transcript",
+        "pageAge": "126 days ago"
+      },
+      {
+        "url": "https://www.fool.com/investing/2025/11/02/most-impressive-number-microsoft-q1-earnings/",
+        "title": "The Most Impressive Number in Microsoft\u0027s Q1 Earnings Report",
+        "pageAge": "397 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436122/msft-ex99_1.htm",
+        "title": "MICROSOFT CORP - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526380280/d291965dex991.htm",
+        "title": "MICROSOFT CORP - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526027198/msft-ex99_1.htm",
+        "title": "MICROSOFT CORP - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436133/msft-20260930.htm",
+        "title": "MICROSOFT CORP - Form 10-Q - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+        "title": "Microsoft stock jumps 4% as cloud growth drives earnings and revenue beat",
+        "pageAge": "36 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436149/msft-ex99_1.htm",
+        "title": "MICROSOFT CORP - Form 8-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526323660/msft-20260630.htm",
+        "title": "MICROSOFT CORP - Form 10-K - FY2026",
+        "pageAge": null
+      },
+      {
+        "url": "https://www.fool.com/investing/2026/10/19/prediction-microsoft-stock-going-soar-after-oct-28/",
+        "title": "Prediction: Microsoft Stock Is Going to Soar After Oct. 28",
+        "pageAge": "46 days ago"
+      },
+      {
+        "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526323632/msft-ex99_1.htm",
+        "title": "MICROSOFT CORP - Form 8-K - FY2026",
+        "pageAge": null
+      }
+    ],
+    "citationsInProse": []
+  },
+  "check": {
+    "figures": 12,
+    "figuresWithASource": 9,
+    "problems": []
+  },
+  "prose": "",
+  "figures": {
+    "bear": {
+      "growthRate": {
+        "value": 0.07,
+        "rationale": "Revenue grows 7% a year, about the pace of fiscal 2023, which was Microsoft\u0027s slowest year in the filed history. For this to happen, the AI boom would have to cool, and Azure\u0027s growth of nearly 50% today would have to fade quickly as competition and price cuts arrive. This is far below the latest quarter\u0027s 19%, but Microsoft has grown this slowly before.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436122/msft-ex99_1.htm",
+            "title": "MICROSOFT CORP - Form 8-K - FY2026"
+          }
+        ]
+      },
+      "futureNetMargin": {
+        "value": 0.31,
+        "rationale": "Net margin means the cents of profit Microsoft keeps from each dollar of sales. Here it falls to 31%, below the 34% to 37% range of recent years. When a company builds a data centre, it doesn\u0027t count the whole cost as an expense at once. It spreads the cost over the building\u0027s useful life, and that yearly charge is called depreciation. The record data-centre spending would turn into large depreciation charges, and Azure keeps a smaller share of each sale as profit than the older software business does. The latest quarterly filing already shows cloud gross margin slipping for exactly this reason.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436133/msft-20260930.htm",
+            "title": "MICROSOFT CORP - Form 10-Q - FY2026"
+          }
+        ]
+      },
+      "exitMultiple": {
+        "value": 18,
+        "rationale": "The P/E is the price investors pay for each $1 of yearly profit. It sits at roughly 24 today, using Compass\u0027s figures. Investors pay more for profits they expect to grow fast. With only 7% growth and shrinking margins, Microsoft would look like a mature company, and mature companies often trade at a P/E in the high teens. This figure is based on my general sense of typical market multiples, not a source.",
+        "basis": "general_knowledge",
+        "sources": [],
+        "kind": "pe"
+      },
+      "dilutionRate": {
+        "value": 0.0,
+        "rationale": "The share count stays flat. When a company buys back its own shares, each remaining share owns a bigger slice of the profits. Over the past four years, Microsoft\u0027s buybacks only cut its share count by about 0.3% a year. With free cash flow down 27% because of data-centre spending, there may be no spare cash for buybacks, so new shares issued as staff pay would cancel out any reduction.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+            "title": "Microsoft (MSFT) Q1 earnings report 2027"
+          }
+        ]
+      },
+      "_compassOutputs": {
+        "futurePrice": 364.14,
+        "x": 0.78,
+        "cagr": -0.0486
+      }
+    },
+    "base": {
+      "growthRate": {
+        "value": 0.14,
+        "rationale": "Revenue grows 14% a year, a bit below the 15% to 18% of the last three fiscal years and well below the latest quarter\u0027s 19%. Azure is growing close to 50% and is now Microsoft\u0027s biggest single business, so it keeps the total high. But growth rates usually fade as a company gets bigger, so I assume a gradual slowdown over five years.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+            "title": "Microsoft (MSFT) Q1 earnings report 2027"
+          },
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436122/msft-ex99_1.htm",
+            "title": "MICROSOFT CORP - Form 8-K - FY2026"
+          }
+        ]
+      },
+      "futureNetMargin": {
+        "value": 0.36,
+        "rationale": "A 36% net margin matches the level of fiscal 2024 and 2025. Today\u0027s 41% is boosted by gains on Microsoft\u0027s OpenAI investment: excluding OpenAI, the latest quarter\u0027s profit grew 18% rather than 32%. So I start from the underlying level and assume efficiency gains roughly cancel out the cost of the new data centres.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436122/msft-ex99_1.htm",
+            "title": "MICROSOFT CORP - Form 8-K - FY2026"
+          }
+        ]
+      },
+      "exitMultiple": {
+        "value": 26,
+        "rationale": "A P/E of 26 is a little above today\u0027s roughly 24. Today\u0027s P/E looks low partly because the OpenAI gains inflate current profit. A company still growing 14% a year with a 36% margin usually earns a premium over the average company, because each year\u0027s profit is expected to be bigger than the last. This multiple is my judgement, not a sourced figure.",
+        "basis": "general_knowledge",
+        "sources": [],
+        "kind": "pe"
+      },
+      "dilutionRate": {
+        "value": -0.003,
+        "rationale": "The share count falls by 0.3% a year. That repeats Compass\u0027s filed history, where diluted shares went from 7.54 billion in fiscal 2022 to 7.45 billion in fiscal 2026. Buybacks would continue at a modest pace, slightly more than offsetting the shares Microsoft issues to its staff.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436133/msft-20260930.htm",
+            "title": "MICROSOFT CORP - Form 10-Q - FY2026"
+          }
+        ]
+      },
+      "_compassOutputs": {
+        "futurePrice": 851.21,
+        "x": 1.82,
+        "cagr": 0.1275
+      }
+    },
+    "bull": {
+      "growthRate": {
+        "value": 0.18,
+        "rationale": "Revenue grows 18% a year for five years, close to fiscal 2026\u0027s 17.8% and the latest quarter\u0027s 19%. For this to happen, demand for AI computing would have to stay strong enough that Azure keeps growing very fast. Management is guiding to 49% to 50% Azure growth next quarter. Keeping this pace for five years at Microsoft\u0027s size would be unusual, which is why it is the optimistic case.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+            "title": "Microsoft (MSFT) Q1 earnings report 2027"
+          }
+        ]
+      },
+      "futureNetMargin": {
+        "value": 0.4,
+        "rationale": "A 40% net margin is above every year in the filed history except fiscal 2026, which the OpenAI gains boosted. For this to happen, the data centres would have to fill up and the AI products would have to sell at good prices. The latest filing credits product-level margin gains in Azure, which is a small early sign this could happen.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526436133/msft-20260930.htm",
+            "title": "MICROSOFT CORP - Form 10-Q - FY2026"
+          }
+        ]
+      },
+      "exitMultiple": {
+        "value": 32,
+        "rationale": "If profits are still growing fast after five years of 18% sales growth and a 40% margin, investors would likely pay a higher price per $1 of profit, here a P/E of 32. That is well above today\u0027s roughly 24 and closer to the levels Microsoft reached in past periods of high optimism. Those past levels come from my general knowledge and may be out of date.",
+        "basis": "general_knowledge",
+        "sources": [],
+        "kind": "pe"
+      },
+      "dilutionRate": {
+        "value": -0.006,
+        "rationale": "The share count falls by 0.6% a year, double the pace of the past four years. For this to happen, data-centre spending would have to peak and leave much more spare cash for buybacks. Free cash flow is currently down 27%, so this needs a real change in direction.",
+        "basis": "sourced",
+        "sources": [
+          {
+            "url": "https://www.cnbc.com/2026/10/28/microsoft-msft-q1-earnings-report-2027.html",
+            "title": "Microsoft (MSFT) Q1 earnings report 2027"
+          }
+        ]
+      },
+      "_compassOutputs": {
+        "futurePrice": 1404.1,
+        "x": 3.01,
+        "cagr": 0.2462
+      }
+    }
+  },
+  "sent": {
+    "today": "2026-12-04",
+    "company": {
+      "ticker": "MSFT",
+      "name": "MICROSOFT CORP",
+      "cik": 789019
+    },
+    "baseFacts": {
+      "currentPrice": 467.11,
+      "ttmRevenue": 346445000000,
+      "dilutedShares": 7446000000,
+      "currentNetMargin": 0.4116988266535814,
+      "figuresTo": "2026-09-30"
+    },
+    "filedHistory": [
+      {
+        "fiscalYearEnd": "2022-06-30",
+        "revenue": 198270000000,
+        "netIncome": 72738000000,
+        "dilutedShares": 7540000000
+      },
+      {
+        "fiscalYearEnd": "2023-06-30",
+        "revenue": 211915000000,
+        "netIncome": 72361000000,
+        "dilutedShares": 7472000000
+      },
+      {
+        "fiscalYearEnd": "2024-06-30",
+        "revenue": 245122000000,
+        "netIncome": 88136000000,
+        "dilutedShares": 7469000000
+      },
+      {
+        "fiscalYearEnd": "2025-06-30",
+        "revenue": 281724000000,
+        "netIncome": 101832000000,
+        "dilutedShares": 7465000000
+      },
+      {
+        "fiscalYearEnd": "2026-06-30",
+        "revenue": 331839000000,
+        "netIncome": 133749000000,
+        "dilutedShares": 7453000000
+      }
+    ],
+    "horizonYears": {
+      "bear": 5,
+      "base": 5,
+      "bull": 5
+    }
+  }
+}
