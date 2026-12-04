@@ -1,6 +1,6 @@
 # ADR 0006 — "Not financial advice" disclaimer
 
-**Status:** Accepted (amended 2026-09-21)
+**Status:** Accepted (amended 2026-09-21, 2026-12-04)
 **Date:** 2026-07-01
 
 ## Context
@@ -34,3 +34,10 @@ for educational purposes only — not investment advice.
 > They are not a prediction and not investment advice."); in the footer of every page, signed in
 > or not, it is the general statement (hypothetical, from assumptions the user chooses, for
 > education only, not investment advice). The component is the only place either is worded.
+
+> **Amended 2026-12-04 (ADR 0012).** "We deliberately do not warn on individual inputs" now reads
+> as *unprompted*: the form still never comments on an input by itself, but a user may ask for an
+> AI **Review** or **Suggestion**, which does. That output is a proposal the user accepts or
+> ignores, always the full Bear / Base / Bull range, with a Rationale for every figure, and it
+> carries a third wording of the disclaimer: written by an AI model, can be wrong or out of date,
+> not investment advice. ADR 0012 holds the rules.
