@@ -23,14 +23,20 @@ if git diff --cached --name-only | grep -q '^web/'; then
     exit 1
   fi
 
-  # Typecheck a copy of the staged web/ files, so unstaged edits in the working tree can neither
-  # hide a broken commit nor block a good one.
+  # Check a copy of the staged web/ files, so unstaged edits in the working tree can neither hide
+  # a broken commit nor block a good one. The build, not the typecheck alone: Tailwind rejects an
+  # unknown utility in an @apply only when Vite compiles the CSS.
   staged=$(mktemp -d)
   trap 'rm -rf "$staged"' EXIT
   git ls-files -z -- web | xargs -0 git checkout-index --prefix="$staged/" --
   ln -s "$PWD/web/node_modules" "$staged/web/node_modules"
-  if ! npm --prefix "$staged/web" run --silent typecheck; then
-    echo "pre-commit: the staged web typecheck failed; fix it before committing." >&2
+  if ! build_log=$(npm --prefix "$staged/web" run --silent build 2>&1); then
+    echo "$build_log" >&2
+    echo "pre-commit: the staged web build (typecheck + Vite) failed; fix it before committing." >&2
+    exit 1
+  fi
+  if ! (cd "$staged/web" && npm run --silent lint); then
+    echo "pre-commit: the staged web lint (ESLint + Stylelint) failed; fix it before committing." >&2
     exit 1
   fi
 fi

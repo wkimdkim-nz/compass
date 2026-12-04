@@ -1,5 +1,5 @@
-# The pull-request gate: the .NET tests, the web typecheck and the Vitest suite must all pass
-# before a change reaches main. It is the only workflow, it needs no AWS access, no repository
+# The pull-request gate: the .NET tests, the web build, lint and Vitest suite, and ShellCheck must
+# all pass before a change reaches main. It is the only workflow, it needs no AWS access, no repository
 # secret and no environment; the API tests start their own Postgres through Testcontainers on the
 # runner's Docker.
 #
@@ -45,8 +45,22 @@ jobs:
 
       - run: npm ci
 
-      - name: Typecheck
-        run: npm run typecheck
+      # The build runs the typecheck too, and is the only step that compiles the Tailwind CSS.
+      - name: Build
+        run: npm run build
+
+      - name: Lint (ESLint + Stylelint)
+        run: npm run lint
 
       - name: Run the Vitest suite
         run: npm test
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # ShellCheck ships on the runner image.
+      - name: Check the scripts and the pre-commit hook
+        run: shellcheck scripts/*.sh .githooks/pre-commit

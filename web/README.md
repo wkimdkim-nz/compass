@@ -21,7 +21,10 @@ component library. Every colour, size, face and rule the UI uses comes from **on
   `border-hairline`, `text-total`, `max-w-measure`, `h-row`. Tailwind's own palette, type scale,
   radii and shadows are cleared there, so a utility for a colour outside the design does not
   exist. Spacing is the design's eight steps and its row rhythm (`p-4` reads `--s-4`, `min-h-row`
-  reads `--row`), so a step the design lacks, such as `p-5`, has no utility either.
+  reads `--row`), so a step the design lacks, such as `p-5`, has no utility either. The theme has
+  no zero step either: write a zero as plain CSS (`padding-bottom: 0`), not `pb-0`.
+- Stylelint (`stylelint.config.js`, run by `npm run lint`) refuses what the utilities cannot: a
+  `rem` length in a margin, padding, inset or gap (use `var(--s-N)`), and any `border-radius`.
 
 **To add a token:** declare the custom property in the `:root` block of `src/tokens.css`, give it
 its dark value in both dark blocks and its wider values in the breakpoint blocks if it has them,

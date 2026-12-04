@@ -145,8 +145,8 @@ exit_code="$(jq -r '.exitCode // empty' <<<"$container")"
 # output is the only explanation of what went wrong. A few seconds of patience beats printing
 # nothing and blaming the migration.
 print_logs() {
-  local attempt events
-  for attempt in 1 2 3 4 5 6; do
+  local events
+  for _ in 1 2 3 4 5 6; do
     if events="$(aws logs get-log-events \
           --log-group-name "$LOG_GROUP" \
           --log-stream-name "${kind}/${kind}/${task_id}" \
