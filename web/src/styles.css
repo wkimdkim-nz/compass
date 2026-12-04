@@ -124,9 +124,10 @@
     @apply text-ink;
   }
 
-  /* The footer of every page: the disclaimer and the sources, under a statement rule. */
+  /* The footer of every page: the disclaimer and the sources, under a statement rule. The toast
+     region above it takes the free space (mt-auto), which keeps the footer at the page's foot. */
   .footer {
-    @apply mt-auto border-t border-rule pt-4 pb-8 text-xs text-ink-2;
+    @apply border-t border-rule pt-4 pb-8 text-xs text-ink-2;
   }
   .footer .sheet {
     @apply flex flex-wrap justify-between gap-4;
@@ -368,15 +369,20 @@
   }
 
   /*
-    The toast: a confirmation, set as a statement note pinned to the foot of the window. On a phone
-    it runs the width of the page within the gutter; on anything wider it sits in the bottom-right
-    corner. The empty area lets clicks through to the page beneath it.
+    The toast: a confirmation, set as a ruled slip on the caption band so it reads as laid over the
+    page, which has no shadows to lift it. Its region is a zero-height strip in the flow just above
+    the footer, stuck to the foot of the window: the toast hangs up from it, so it rides the
+    window's foot while the footer is out of view and stops above the footer once it scrolls in,
+    never covering it. On a phone it runs the width of the page within the gutter; on anything
+    wider it sits at the right. The empty area lets clicks through to the page beneath it.
   */
   .toast-region {
-    @apply pointer-events-none fixed inset-x-4 bottom-4 z-10 flex justify-center;
+    bottom: 0;
+    height: 0;
+    @apply pointer-events-none sticky z-10 mt-auto flex items-end justify-center px-4;
   }
   .toast {
-    @apply pointer-events-auto flex w-full items-start gap-3 border-t-2 border-b border-t-rule border-b-hairline bg-paper py-3 pl-4 pr-2 text-sm text-ink;
+    @apply pointer-events-auto mb-4 flex w-full items-start gap-3 border-2 border-rule bg-paper-2 py-3 pl-4 pr-2 text-sm text-ink;
   }
   .toast p {
     @apply flex-1 py-1;
@@ -389,10 +395,10 @@
   }
   @media (min-width: 30.01rem) {
     .toast-region {
-      @apply left-auto right-6 bottom-6 justify-end;
+      @apply justify-end px-6;
     }
     .toast {
-      @apply w-auto max-w-[24rem];
+      @apply mb-6 w-auto max-w-[24rem];
     }
   }
 
