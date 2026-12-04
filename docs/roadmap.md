@@ -129,8 +129,35 @@ and the smoke script proves lookup → save → load against the real providers.
 
 ## Phase 2 — Make it usable for beginners
 
-- [ ] Education / help page: each input, what it means, where to find it (see glossary inputs table).
-- [ ] Projection list; edit; delete.
+Decisions from the grilling of 2026-11-22: spec issue #98, broken into build tickets #99–#108
+(sub-issues of #98).
+
+- [x] Education / help page: each input, what it means, where to find it. Built as the public
+      **Guide** at `/guide`, with a "?" popover beside every calculator label that reads from the
+      same content module (`web/src/features/guide/guideEntries.ts`), and one shared Apple example
+      behind both the guide's worked example and the landing specimen.
+- [x] Projection list; edit; delete. Built as `GET /api/projections` and
+      `DELETE /api/projections/{ticker}` (ADR 0004, amended), the **My projections** page at
+      `/projections`, the five newest on the landing page, and delete from the list or the
+      calculator behind a confirmation. Editing is opening a Projection in the calculator, as in
+      Phase 1. Save, Update and Delete each confirm with a toast.
+
+> ✅ **Met on 2026-12-04** ([#106](https://github.com/wkimdkim-nz/compass/issues/106)).
+> `scripts/smoke-deployed.sh` passed all fifteen assertions against an app stack running image
+> `ef8ef66` on the real providers. The four new ones prove the list and the delete: the saved AAPL
+> listed to its owner and not to a second user (assertion 11), `DELETE` a 404 to the second user
+> and a 204 to the owner (12), the owner's list empty afterwards (13), and
+> `GET /api/projections/AAPL` a 404 (14). A human then ran the browser pass at phone and desktop
+> widths: the guide and its anchors, the popovers and their new-tab links, the landing list, My
+> projections, deleting from both places with each toast, and the Save and Update toasts.
+> Everything worked. One caveat: assertions 11 and 13 were tightened after that run, from an empty
+> list by length to an exact `[]`, and the tighter form has not been run against a deployed stack.
+> The pass found two things about the toast, that it did not stand out and that
+> it overlapped the footer; both were fixed the same day in
+> [#120](https://github.com/wkimdkim-nz/compass/issues/120), after the deployed session. The app
+> stack was destroyed the same day. The record was reconciled with the code in #107, and spec
+> issue [#98](https://github.com/wkimdkim-nz/compass/issues/98) lists the pull request for each
+> ticket.
 
 ## Later
 
@@ -151,5 +178,5 @@ and the smoke script proves lookup → save → load against the real providers.
 
 ## Reference — calculator inputs & sources
 
-See [`glossary.md`](glossary.md) for the formula and the input→source table that also drives the
-Phase 2 education page.
+See [`glossary.md`](glossary.md) for the formula, and its *Input guide* section for where the
+input→source guide now lives.

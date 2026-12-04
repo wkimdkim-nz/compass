@@ -136,3 +136,17 @@ Persistence rule (single model, since FMP is in iteration 1):
 > key's cascade, and there is no soft delete, archive or undo, so a later `POST` for the ticker
 > creates afresh. Like the other state-changing routes it takes no antiforgery token: the session
 > cookie's `SameSite=Lax` is the defence (ADR 0007). No schema change.
+
+> **Amended 2026-12-04 (Phase 2 close-out, #107).** The record walked against the shipped code
+> (#102, #104, #105). Nothing above is withdrawn; three things it did not say, or said loosely.
+>
+> 1. **The list's wire names** are `ticker`, `companyName`, `scenarios` and `updatedAt`. The
+>    "Bear, Base, Bull in that order" of the #102 amendment are, on the wire, `bear`, `base` and
+>    `bull`. A manual-entry projection (null CIK) is listed like any other; the CIK is not in the
+>    list.
+> 2. **A delete is one statement**, so there is no 409 as a replace has: of two deletes landing
+>    together one answers 204 and the other 404. The 404 is a Problem naming the normalised
+>    ticker, the same one `GET /{ticker}` and `PUT /{ticker}` give.
+> 3. **The UI offers delete in two places**, My projections and a saved projection's calculator
+>    (#105), both behind one confirmation that opens on the safe choice. That is the client's
+>    courtesy, as the replace confirmation is: the route itself deletes on the first request.

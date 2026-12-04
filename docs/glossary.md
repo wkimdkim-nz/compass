@@ -4,7 +4,7 @@ The shared language for this project. If a term here is fuzzy, the feature built
 
 ## Domain terms
 
-- **Projection** — A user's saved thesis on one **Company**: the calculation that turns a set of *assumptions* about its future into an estimated future share price and return. The core entity of the app. What is saved is the ticker, the company name, the CIK and one to three **Scenarios**, with no base facts and no outputs: the **Base Facts** are fetched live on every load, and the outputs (future price, X, CAGR) are computed, in the browser as the user types and again by the .NET calculator on every save, against the base facts on the user's form, which the save carries and then lets go (ADR 0004, amended). A save answers with the outputs; a load does not.
+- **Projection** — A user's saved thesis on one **Company**: the calculation that turns a set of *assumptions* about its future into an estimated future share price and return. The core entity of the app. What is saved is the ticker, the company name, the CIK and one to three **Scenarios**, with no base facts and no outputs: the **Base Facts** are fetched live on every load, and the outputs (future price, X, CAGR) are computed, in the browser as the user types and again by the .NET calculator on every save, against the base facts on the user's form, which the save carries and then lets go (ADR 0004, amended). A save answers with the outputs; a load does not. A user's list of their Projections carries neither, so it asks no source. Deleting a Projection is for good: its Scenarios go with it, nothing is kept to restore, and the same ticker can be started afresh (ADR 0004, amended).
 - **Assumption Set** — The user-supplied inputs that drive a projection: growth rate, future margin, exit multiple, dilution, horizon. These are *guesses*, not facts.
 - **Base Facts** — The company's actual current figures: current price, TTM revenue, shares outstanding (diluted weighted average), current net margin, and the **figures-to date** they run to. Fetched **live** each time a projection loads — from the **Fundamentals source** and the **Quote source** (ADR 0010), within the cache TTL (quote 15 minutes, fundamentals 24 hours; ADR 0004, amended) — and never written to the database. The price is null when the Quote source fails and the current net margin null when TTM revenue is not positive; when the **Ticker lookup** cannot answer at all, a saved Projection still loads, with no base facts and the lookup's plain reason in their place. Editable, so the user can override any value or type in a company the lookup does not cover; the current net margin alone is printed, not typed, since no formula takes it (ADR 0011). _Avoid_: "snapshot" for the live values — a Projection holds no frozen copy.
 - **Horizon** — The number of years into the future being projected (e.g. 5 or 10).
@@ -41,7 +41,8 @@ The executable form of this formula is `spec/projection-vectors.json` at the rep
 
 What each figure on the calculator means, how to choose it and where to look it up is the public
 Guide at `/guide`, rendered from one typed content module in the web app,
-`web/src/features/guide/guideEntries.ts`. Edit the guide there, not here.
+`web/src/features/guide/guideEntries.ts`. The "?" beside each calculator label reads the same
+module and links to its entry at `/guide#<id>`. Edit the guide there, not here.
 
 ## Stack terms
 
