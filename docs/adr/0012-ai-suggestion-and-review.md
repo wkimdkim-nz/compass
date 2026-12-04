@@ -41,7 +41,9 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
 **What it works from**
 
 - Compass's own figures for the Company (Base Facts, the figures-to date, the filed history) and
-  the user's assumptions.
+  the Horizon of each Scenario.
+- For a Review only, the user's current assumptions. A Suggestion is not given them, so that it
+  does not lean on the guesses it is there to supply.
 - The model's general knowledge, flagged as possibly out of date.
 - Web search restricted to an allow-list held as configuration: `sec.gov` (which carries the
   earnings releases, as 8-K exhibits), a short list of established financial press, and The Motley
