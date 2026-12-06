@@ -120,19 +120,25 @@ EOF
   # stays false until the real server is up.
   wait_for 60 "Postgres" docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U compass -d compass
 
+  # Both .NET commands get the whole environment they depend on, not just the connection string:
+  # DOTNET_ENVIRONMENT outranks ASPNETCORE_ENVIRONMENT, and a non-empty DB_USERNAME or DB_PASSWORD
+  # replaces the credentials in the connection string, so one inherited from the shell would win.
+  local -a dotnet_env=(ASPNETCORE_ENVIRONMENT=Development DOTNET_ENVIRONMENT=Development
+    ConnectionStrings__Default="$conn" DB_USERNAME=compass DB_PASSWORD=compass)
+
   say "[2/6] Build the API and apply migrations"
   (cd "$REPO/api" && dotnet tool restore >"$RUN/build.log" 2>&1 && dotnet build Compass.Api >>"$RUN/build.log" 2>&1) \
     || die "the API did not build. See $RUN/build.log"
-  (cd "$REPO/api/Compass.Api" && ConnectionStrings__Default="$conn" dotnet ef database update --no-build >"$RUN/migrate.log" 2>&1) \
+  (cd "$REPO/api/Compass.Api" && env "${dotnet_env[@]}" dotnet ef database update --no-build >"$RUN/migrate.log" 2>&1) \
     || die "migrations failed. See $RUN/migrate.log"
 
   say "[3/6] API on $API_URL (market-data stubs forced)"
   # The built DLL, not `dotnet run`: one process, so the recorded pid is the one that listens.
   # Blank Finnhub and EDGAR settings count as absent, which in Development selects the stubs whatever
   # user-secrets or the calling shell hold.
-  (cd "$REPO/api/Compass.Api" && ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$API_URL" \
-    ConnectionStrings__Default="$conn" Finnhub__ApiKey='' Edgar__ContactEmail='' \
-    exec nohup dotnet "$API_DLL" >"$RUN/api.log" 2>&1) &
+  (cd "$REPO/api/Compass.Api" && exec env "${dotnet_env[@]}" ASPNETCORE_URLS="$API_URL" \
+    Finnhub__ApiKey='' Edgar__ContactEmail='' \
+    nohup dotnet "$API_DLL" >"$RUN/api.log" 2>&1) &
   record_pid API $!
   wait_for 60 "the API" curl -fsS "$API_URL/api/health"
 
@@ -203,8 +209,17 @@ cmd_down() {
     if is_ours "$pid" "$started"; then kill -9 "$pid" 2>/dev/null || true; fi
     say "stopped $name (pid $pid)"
   done
-  if [ -n "${PG_CONTAINER:-}" ] && docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
-    docker rm -fv "$PG_CONTAINER" >/dev/null && say "removed container $PG_CONTAINER and its data"
+  # An absent container is done; a Docker that cannot answer is not. The state is the only record
+  # of the container's name, so it stays until the container is known to be gone.
+  if [ -n "${PG_CONTAINER:-}" ]; then
+    local found
+    found="$(docker ps -aq --filter "name=^/${PG_CONTAINER}\$" 2>/dev/null)" \
+      || die "Docker did not answer, so container $PG_CONTAINER may still exist. The run state is kept: start Docker, then run '$0 down' again."
+    if [ -n "$found" ]; then
+      docker rm -fv "$PG_CONTAINER" >/dev/null \
+        || die "could not remove container $PG_CONTAINER. The run state is kept: run '$0 down' again."
+      say "removed container $PG_CONTAINER and its data"
+    fi
   fi
   # Logs go with the evidence; the rest of the run directory is scratch.
   if [ -n "${EVIDENCE:-}" ] && [ -d "$EVIDENCE" ]; then
