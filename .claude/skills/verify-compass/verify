@@ -9,6 +9,7 @@ REPO="$(cd "$SKILL_DIR/../../.." && pwd)"
 HOME_DIR="$REPO/.verify"
 RUN="$HOME_DIR/run"
 STATE="$RUN/state.env"
+LOCK="$HOME_DIR/lock"
 API_DLL="$REPO/api/Compass.Api/bin/Debug/net10.0/Compass.Api.dll"
 
 say() { printf '%s\n' "$*"; }
@@ -22,8 +23,40 @@ load_state() {
 
 free_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 
-# What the API binary was built from: HEAD plus any uncommitted change under api/.
-api_fingerprint() { { git -C "$REPO" rev-parse HEAD; git -C "$REPO" status --porcelain -- api; git -C "$REPO" diff HEAD -- api; } | shasum | cut -c1-12; }
+# The api/ tree, not HEAD: a commit that leaves api/ alone leaves the binary current.
+# Untracked files are hashed by content: `status` only names them, and `diff HEAD` leaves them out.
+api_fingerprint() {
+  {
+    git -C "$REPO" rev-parse HEAD:api
+    git -C "$REPO" status --porcelain -- api
+    git -C "$REPO" diff HEAD -- api
+    git -C "$REPO" ls-files --others --exclude-standard -- api | git -C "$REPO" hash-object --stdin-paths
+  } | shasum | cut -c1-12
+}
+
+# `up` and `down` both rewrite the one state file, so only one of them runs per checkout at a time.
+lock() {
+  mkdir -p "$HOME_DIR"
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    local holder; holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+      die "another '$0 up' or '$0 down' (pid $holder) is running for this checkout. Wait for it."
+    fi
+    die "a lock is left over from a run that was killed. Remove it and retry: rm -rf '$LOCK'"
+  fi
+  echo $$ >"$LOCK/pid"
+  trap 'rm -rf "$LOCK"' EXIT
+}
+
+# A pid alone does not say whose process it is: after a crash or reboot the number can belong to
+# something else. The start time recorded with it does.
+started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'; }
+record_pid() { # record_pid <NAME> <pid>
+  printf '%s_PID=%s\n%s_STARTED=%q\n' "$1" "$2" "$1" "$(started_at "$2")" >>"$STATE"
+}
+is_ours() { # is_ours <pid> <recorded start time>
+  [ -n "$2" ] && [ "$(started_at "$1")" = "$2" ]
+}
 
 wait_for() { # wait_for <seconds> <description> <command...>
   local seconds=$1 what=$2; shift 2
@@ -47,6 +80,7 @@ chrome_bin() {
 }
 
 cmd_up() {
+  lock
   [ -f "$STATE" ] && die "an instance is already recorded for this checkout. Run '$0 doctor' to check it or '$0 down' to remove it."
   command -v docker >/dev/null || die "docker is not on PATH"
   docker info >/dev/null 2>&1 || die "the Docker daemon is not running. Start Docker and retry."
@@ -71,7 +105,7 @@ WEB_PORT=$web_port
 CDP_PORT=$cdp_port
 WEB_URL=http://localhost:$web_port
 API_URL=http://127.0.0.1:$api_port
-EVIDENCE=$evidence
+EVIDENCE=$(printf %q "$evidence")
 API_FINGERPRINT=$(api_fingerprint)
 ACCOUNT_EMAIL=verify-$id@example.test
 ACCOUNT_PASSWORD=$(node -e 'console.log(require("crypto").randomBytes(12).toString("base64url"))')
@@ -94,19 +128,19 @@ EOF
 
   say "[3/6] API on $API_URL (market-data stubs forced)"
   # The built DLL, not `dotnet run`: one process, so the recorded pid is the one that listens.
-  # Blank provider settings count as absent, which in Development selects the stubs whatever
+  # Blank Finnhub and EDGAR settings count as absent, which in Development selects the stubs whatever
   # user-secrets or the calling shell hold.
   (cd "$REPO/api/Compass.Api" && ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$API_URL" \
     ConnectionStrings__Default="$conn" Finnhub__ApiKey='' Edgar__ContactEmail='' \
     exec nohup dotnet "$API_DLL" >"$RUN/api.log" 2>&1) &
-  echo "API_PID=$!" >>"$STATE"
+  record_pid API $!
   wait_for 60 "the API" curl -fsS "$API_URL/api/health"
 
   say "[4/6] SPA on http://localhost:$WEB_PORT"
   [ -d "$REPO/web/node_modules" ] || (cd "$REPO/web" && npm ci >"$RUN/npm.log" 2>&1) || die "npm ci failed in web/. See $RUN/npm.log"
   (cd "$REPO/web" && PORT="$WEB_PORT" VERIFY_API_URL="$API_URL" \
     exec nohup node node_modules/vite/bin/vite.js --config "$SKILL_DIR/vite.verify.config.ts" >"$RUN/web.log" 2>&1) &
-  echo "WEB_PID=$!" >>"$STATE"
+  record_pid WEB $!
   wait_for 60 "the SPA" curl -fsS "$WEB_URL/"
   wait_for 20 "the SPA's /api proxy" curl -fsS "$WEB_URL/api/health"
 
@@ -114,7 +148,7 @@ EOF
   [ -d "$SKILL_DIR/node_modules/playwright-core" ] || (cd "$SKILL_DIR" && npm ci >"$RUN/driver-npm.log" 2>&1) || die "npm ci failed in $SKILL_DIR. See $RUN/driver-npm.log"
   nohup "$chrome" --headless=new --remote-debugging-port="$CDP_PORT" --user-data-dir="$RUN/chrome" \
     --no-first-run --no-default-browser-check --window-size=1280,900 about:blank >"$RUN/chrome.log" 2>&1 &
-  echo "CHROME_PID=$!" >>"$STATE"
+  record_pid CHROME $!
   wait_for 30 "Chrome" curl -fsS "http://127.0.0.1:$CDP_PORT/json/version"
 
   say "[6/6] Doctor"
@@ -151,18 +185,23 @@ cmd_doctor() {
 }
 
 cmd_down() {
+  lock
   [ -f "$STATE" ] || { say "nothing recorded; nothing to stop"; return 0; }
   # shellcheck disable=SC1090
   . "$STATE"
-  local name pid
+  local name pid_var started_var pid started
   for name in CHROME WEB API; do
-    eval "pid=\${${name}_PID:-}"
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null || true
-      for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-      kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
-      say "stopped $name (pid $pid)"
+    pid_var="${name}_PID"; started_var="${name}_STARTED"
+    pid="${!pid_var:-}"; started="${!started_var:-}"
+    [ -n "$pid" ] || continue
+    if ! is_ours "$pid" "$started"; then
+      kill -0 "$pid" 2>/dev/null && say "left pid $pid alone: it is not the $name this run started"
+      continue
     fi
+    kill "$pid" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do is_ours "$pid" "$started" || break; sleep 0.5; done
+    if is_ours "$pid" "$started"; then kill -9 "$pid" 2>/dev/null || true; fi
+    say "stopped $name (pid $pid)"
   done
   if [ -n "${PG_CONTAINER:-}" ] && docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
     docker rm -fv "$PG_CONTAINER" >/dev/null && say "removed container $PG_CONTAINER and its data"
@@ -180,10 +219,14 @@ cmd_db() {
   load_state
   [ $# -eq 1 ] || die "usage: $0 db \"<one read-only SQL statement>\""
   # A read-only transaction: this is for proving side effects, never for arranging them.
-  local out; out="$(docker exec "$PG_CONTAINER" psql -U compass -d compass -v ON_ERROR_STOP=1 \
-    -c 'set default_transaction_read_only = on' -c "$1" | sed 1d)"
+  # A refused statement is evidence too, so its error is captured and logged before the failure is returned.
+  local out status=0
+  out="$(docker exec "$PG_CONTAINER" psql -U compass -d compass -v ON_ERROR_STOP=1 \
+    -c 'set default_transaction_read_only = on' -c "$1" 2>&1 | sed 1d)" || status=$?
+  [ "$status" -eq 0 ] || out="FAILED (exit $status) $out"
   say "$out"
   printf '%s  db %s\n%s\n' "$(date +%H:%M:%S)" "$1" "$out" >> "$EVIDENCE/actions.log"
+  return "$status"
 }
 
 cmd_browser() {

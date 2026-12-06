@@ -16,12 +16,12 @@ const USAGE = `usage: verify browser <command>
   goto <path>                                   open a path of the SPA, e.g. / or /projections/AAPL
   click  <target>                               click it
   fill   <target> --value <text>                replace a field's text (@email / @password: the run's test account)
-  check  <target>                               select a radio button or checkbox
+  check  <target>                               select a radio button
   press  <key>                                  press a key on the focused element, e.g. Escape
   wait   <target> | --text <text> | --url <path> | --gone <text>
   text   <target>                               print an element's text
-  value  <target>                               print a field's current value
-  snapshot [--path <file>]                      ARIA snapshot of the page (printed; also saved with --path)
+  value  <target>                               print a field's current value (refused for password fields)
+  snapshot [--path <file>]                      ARIA snapshot of the page (printed; also saved with --path; passwords hidden)
   screenshot --path <file>                      full-page PNG
   cookies                                       cookie names and attributes for the SPA's origin (no values)
   url                                           the current address
@@ -45,7 +45,7 @@ const fail = (message) => {
 
 function log(outcome) {
   mkdirSync(EVIDENCE, { recursive: true });
-  // The account's password is never written down: the log shows the placeholder that was typed.
+  // The log shows the command as typed, so the account's password appears as its placeholder.
   const typed = process.argv.slice(2).map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ");
   appendFileSync(join(EVIDENCE, "actions.log"), `${new Date().toTimeString().slice(0, 8)}  browser ${typed}\n          -> ${outcome}\n`);
 }
@@ -56,7 +56,7 @@ const evidencePath = (path) => {
   return full;
 };
 
-const REGION_ROLES = ["dialog", "table", "list", "form", "region", "navigation", "radiogroup"];
+const REGION_ROLES = ["dialog", "table", "list"];
 
 function target(page) {
   let scope = page;
@@ -90,6 +90,25 @@ try {
 const context = browser.contexts()[0];
 const page = context.pages()[0] ?? (await context.newPage());
 page.setDefaultTimeout(10_000);
+
+const PASSWORD_FIELDS = 'input[type="password"]';
+const HIDDEN = "[password hidden]";
+
+// An ARIA snapshot prints every textbox's value, a password field's included.
+async function withoutPasswords(snapshot) {
+  const typed = await page.locator(PASSWORD_FIELDS).evaluateAll((fields) => fields.map((field) => field.value));
+  const secrets = [...typed, ACCOUNT_PASSWORD].filter(Boolean);
+  if (secrets.length === 0) return snapshot;
+  return snapshot
+    .split("\n")
+    .map((line) => {
+      const hit = secrets.some((secret) => line.includes(secret) || line.includes(JSON.stringify(secret).slice(1, -1)));
+      if (!hit) return line;
+      // Hide the whole value rather than the matching part, which would give away its position.
+      return /^\s*- textbox\b/.test(line) ? line.replace(/: .*$/, `: "${HIDDEN}"`) : `${line.match(/^\s*/)[0]}- text: "${HIDDEN}"`;
+    })
+    .join("\n");
+}
 
 const where = () => page.url().replace(WEB_URL, "") || "/";
 let outcome;
@@ -130,11 +149,16 @@ try {
     case "text":
       outcome = (await target(page).innerText()).replace(/\s+/g, " ").trim();
       break;
-    case "value":
-      outcome = await target(page).inputValue();
+    case "value": {
+      const field = target(page);
+      if (await field.evaluate((element, selector) => element.matches(selector), PASSWORD_FIELDS)) {
+        fail("value does not read password fields. Read a side effect instead, e.g. the sign-in that follows.");
+      }
+      outcome = await field.inputValue();
       break;
+    }
     case "snapshot": {
-      const snapshot = `# ${where()}\n${await page.locator("body").ariaSnapshot()}\n`;
+      const snapshot = `# ${where()}\n${await withoutPasswords(await page.locator("body").ariaSnapshot())}\n`;
       if (flags.path) writeFileSync(evidencePath(flags.path), snapshot);
       console.log(snapshot);
       outcome = flags.path ? `saved ${evidencePath(flags.path)}` : "printed";

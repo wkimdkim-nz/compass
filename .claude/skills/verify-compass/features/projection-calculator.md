@@ -17,7 +17,7 @@ On a company's calculator a signed-in user edits Bear, Base and Bull assumptions
 
 - Type a ticker on the landing page and choose `Project`.
 - Open `/projections/<TICKER>` directly.
-- Choose a saved company's link on `My projections` or in the landing page's `Your projections` table.
+- Choose a saved Projection's link on `My projections` or in the landing page's `Your projections` table.
 
 ## Driving it with verify
 

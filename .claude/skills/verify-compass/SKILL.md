@@ -29,7 +29,7 @@ Chromium). It takes about 15 seconds warm and does, in order:
 
 1. Starts a private Postgres 18 container, `compass-verify-pg-<run id>`, with no volume to reuse: the database is always empty.
 2. Builds the API and applies the EF migrations to that database.
-3. Starts the built API in `Development` with both market-data settings blanked, so it runs on the stub providers whatever user-secrets hold.
+3. Starts the built API in `Development` with both market-data settings blanked, so the Fundamentals source and the Quote source are both their stubs whatever user-secrets hold.
 4. Starts the Vite dev server through `vite.verify.config.ts`, which is `web/vite.config.ts` with the `/api` proxy aimed at this run's API.
 5. Starts a headless Chrome for the driver.
 6. Runs Doctor, and exits non-zero unless it passes.
@@ -74,8 +74,8 @@ the outcome and the address the page is at, and exits non-zero on failure.
 | `verify browser check <target>` | Selects a radio button |
 | `verify browser press <key>` | Presses a key, e.g. `Escape` |
 | `verify browser wait <target>` | Waits for it to be visible. Also `--text <text>`, `--gone <text>`, `--url <path>` |
-| `verify browser text <target>` / `value <target>` | Prints an element's text, or a field's current value |
-| `verify browser snapshot [--path <file>]` | Prints the page's ARIA tree under a `# <address>` line |
+| `verify browser text <target>` / `value <target>` | Prints an element's text, or a field's current value. `value` refuses password fields |
+| `verify browser snapshot [--path <file>]` | Prints the page's ARIA tree under a `# <address>` line, with password values hidden |
 | `verify browser screenshot --path <file.png>` | Full-page PNG |
 | `verify browser cookies` | Cookie names and attributes, never values |
 | `verify browser url` | The current address |
@@ -91,7 +91,9 @@ verify browser click --in "Replace your saved projection for AAPL?" --role butto
 verify browser wait --text "Saved your projection for AAPL."
 ```
 
-To read what a journey stored, one read-only SQL statement (writes are refused):
+To read what a journey stored, one SQL statement. It runs read-only by default, which guards
+against an accidental write (refused, exits non-zero, and logged as `FAILED` with the
+database's error); it does not stop a statement that turns read-only off:
 
 ```bash
 .claude/skills/verify-compass/verify db "select ticker, company_name from projections"
@@ -102,7 +104,7 @@ PascalCase columns such as `"Email"`).
 
 ### What the stubs answer
 
-With the stub providers the lookup is deterministic and needs no network. Every price is 100.
+With both sources stubbed the lookup is deterministic and needs no network. Every price is 100.
 
 | Ticker | Company | What the calculator shows |
 |---|---|---|
@@ -126,8 +128,8 @@ A proof of a feature holds all of these:
 - The side effect. After anything that saves, replaces or deletes, read the rows with `verify db` and reload the page to show the UI agrees with them.
 - Every entry point the feature file lists, or a plain statement of which were not driven.
 
-What this stack does not prove: anything about the real SEC EDGAR or Finnhub providers (stubbed
-at the API's own provider ports), the production cookie (`Secure` is off over plain HTTP), the
+What this stack does not prove: anything about SEC EDGAR or Finnhub, the real Fundamentals source and
+Quote source (both stubbed at the API's own ports), the production cookie (`Secure` is off over plain HTTP), the
 container image, and the deployed site (`scripts/smoke-deployed.sh` covers that). Say so rather
 than implying them. It has been run on macOS only.
 
@@ -137,9 +139,10 @@ than implying them. It has been run on macOS only.
 .claude/skills/verify-compass/verify down
 ```
 
-Stops the three processes this run recorded, by pid, and removes this run's Postgres container
-with its data, then deletes `.verify/run/`. It never kills by name and never touches the
-Compose database or dev servers. `.verify/evidence/` is left alone. Run `down` after a failed
+Stops the three processes this run recorded, by pid and start time, and removes this run's
+Postgres container with its data, then deletes `.verify/run/`. A recorded pid that now belongs
+to another process (after a reboot, say) is left alone. It never kills by name and never touches
+the Compose database or dev servers. `.verify/evidence/` is left alone. Run `down` after a failed
 `up` as well: it removes whatever the attempt got as far as starting.
 
 ## Helpers

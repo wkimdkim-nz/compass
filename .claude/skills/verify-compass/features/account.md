@@ -42,5 +42,5 @@ Preconditions:
 - Signing out while on a `/projections` page lands on `/login`, not `/`, because that page is guarded.
 - Registering from a guarded page's redirect returns to that page instead of `/`. Start from `/` when asserting the address after `Register`.
 - The cookie's `secure` is `false` here because the stack is plain HTTP. That says nothing about production.
-- The password is never printed or logged. Do not put a real value in `--value`; use `@password`.
+- The password is kept out of the output and the log: `@password` is logged as typed, `value` refuses password fields, and `snapshot` hides their values. Do not put a real value in `--value`; it would be logged as typed.
 - Registering the same email twice in one run was not driven when this map was seeded. Its message is unrecorded.

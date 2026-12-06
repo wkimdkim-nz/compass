@@ -5,7 +5,7 @@ A signed-in user sees the projections they have saved, on their own page and in 
 ## Sub-features
 
 - `list-empty` shows an empty state with a link to the ticker box.
-- `list-rows` lists each saved company with its scenarios and saved date.
+- `list-rows` lists each saved Projection with its scenarios and saved date.
 - `list-landing` shows the newest five in a `Your projections` table on the landing page.
 - `list-open` opens a saved projection's calculator.
 - `list-delete-keep` leaves the projection alone when the confirmation is declined.

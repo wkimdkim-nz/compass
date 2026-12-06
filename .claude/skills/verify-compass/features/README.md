@@ -8,7 +8,7 @@ This directory is the maintained source for verifying the user-facing behaviour 
 - `verify up` has ended with `healthy`, or `verify doctor` does now.
 - The database starts empty. There is no seed data and no account.
 - Every feature except the guide and signed-out landing page needs the run's test account. Register it once per run with the `Register` steps in [account.md](./account.md).
-- The API runs on the stub market-data providers. The tickers they answer are listed in `SKILL.md` under "What the stubs answer".
+- The API runs on the stub Fundamentals source and Quote source. The tickers they answer are listed in `SKILL.md` under "What the stubs answer".
 - Never drive an instance that `verify doctor` does not report as this checkout's own.
 
 ## Driving conventions

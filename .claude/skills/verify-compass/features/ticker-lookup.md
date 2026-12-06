@@ -37,7 +37,7 @@ Preconditions:
 
 ## Gotchas
 
-- These figures are the stub providers' and are fixed. A different figure means the API is not on the stubs or the calculator changed; run `verify doctor` before concluding which.
+- These figures come from the stub Fundamentals source and Quote source and are fixed. A different figure means the API is not on the stubs or the calculator changed; run `verify doctor` before concluding which.
 - A lookup stores nothing. `verify db "select count(*) from projections"` is unchanged by opening a calculator.
 - `Save projection` is on the page for every ticker, pre-filled or not, so waiting for it proves the page loaded, not that the lookup found anything. Assert the heading and the note.
 - The "share price could not be fetched" and "SEC EDGAR could not be reached" notes cannot be reached on the stubs. They are unverified by this stack.
