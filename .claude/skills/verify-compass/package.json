@@ -1,0 +1,9 @@
+{
+  "name": "verify-compass-driver",
+  "private": true,
+  "type": "module",
+  "description": "Browser driver for the verify-compass skill. Uses the system Chrome over CDP; downloads no browser.",
+  "dependencies": {
+    "playwright-core": "^1.56.0"
+  }
+}
