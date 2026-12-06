@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# The verify-compass harness: one disposable Compass stack per checkout, and a browser to drive it.
+# Usage is in SKILL.md beside this file. Everything it starts is recorded in .verify/run/ and
+# `down` stops exactly that; evidence in .verify/evidence/ is never removed.
+set -euo pipefail
+
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SKILL_DIR/../../.." && pwd)"
+HOME_DIR="$REPO/.verify"
+RUN="$HOME_DIR/run"
+STATE="$RUN/state.env"
+API_DLL="$REPO/api/Compass.Api/bin/Debug/net10.0/Compass.Api.dll"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'verify: %s\n' "$*" >&2; exit 1; }
+
+load_state() {
+  [ -f "$STATE" ] || die "no instance recorded for this checkout. Run: $0 up"
+  # shellcheck disable=SC1090
+  . "$STATE"
+}
+
+free_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
+
+# What the API binary was built from: HEAD plus any uncommitted change under api/.
+api_fingerprint() { { git -C "$REPO" rev-parse HEAD; git -C "$REPO" status --porcelain -- api; git -C "$REPO" diff HEAD -- api; } | shasum | cut -c1-12; }
+
+wait_for() { # wait_for <seconds> <description> <command...>
+  local seconds=$1 what=$2; shift 2
+  local i=0
+  until "$@" >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -ge "$seconds" ] && die "timed out after ${seconds}s waiting for $what (logs: $RUN/*.log)"
+    sleep 1
+  done
+}
+
+chrome_bin() {
+  if [ -n "${CHROME_BIN:-}" ]; then say "$CHROME_BIN"; return; fi
+  local c
+  for c in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
+    [ -x "$c" ] && { say "$c"; return; }
+  done
+  for c in google-chrome google-chrome-stable chromium chromium-browser; do
+    command -v "$c" >/dev/null 2>&1 && { command -v "$c"; return; }
+  done
+  die "no Chrome or Chromium found. Set CHROME_BIN to one."
+}
+
+cmd_up() {
+  [ -f "$STATE" ] && die "an instance is already recorded for this checkout. Run '$0 doctor' to check it or '$0 down' to remove it."
+  command -v docker >/dev/null || die "docker is not on PATH"
+  docker info >/dev/null 2>&1 || die "the Docker daemon is not running. Start Docker and retry."
+  local chrome; chrome="$(chrome_bin)"
+
+  mkdir -p "$RUN" "$HOME_DIR/evidence"
+  printf '*\n' > "$HOME_DIR/.gitignore"
+
+  local id; id="$(date +%m%d-%H%M%S)-$$"
+  local pg_port api_port web_port cdp_port
+  pg_port="$(free_port)"; api_port="$(free_port)"; web_port="$(free_port)"; cdp_port="$(free_port)"
+  local conn="Host=127.0.0.1;Port=$pg_port;Database=compass;Username=compass;Password=compass"
+  local evidence="$HOME_DIR/evidence/$id"
+  mkdir -p "$evidence"
+
+  cat > "$STATE" <<EOF
+RUN_ID=$id
+PG_CONTAINER=compass-verify-pg-$id
+PG_PORT=$pg_port
+API_PORT=$api_port
+WEB_PORT=$web_port
+CDP_PORT=$cdp_port
+WEB_URL=http://localhost:$web_port
+API_URL=http://127.0.0.1:$api_port
+EVIDENCE=$evidence
+API_FINGERPRINT=$(api_fingerprint)
+ACCOUNT_EMAIL=verify-$id@example.test
+ACCOUNT_PASSWORD=$(node -e 'console.log(require("crypto").randomBytes(12).toString("base64url"))')
+EOF
+  chmod 600 "$STATE"
+  load_state
+
+  say "[1/6] Postgres 18 on 127.0.0.1:$PG_PORT (container $PG_CONTAINER)"
+  docker run -d --name "$PG_CONTAINER" -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass \
+    -p "127.0.0.1:$PG_PORT:5432" postgres:18-alpine >/dev/null
+  # Over TCP on purpose: during first-start init the server listens on its socket only, so this
+  # stays false until the real server is up.
+  wait_for 60 "Postgres" docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U compass -d compass
+
+  say "[2/6] Build the API and apply migrations"
+  (cd "$REPO/api" && dotnet tool restore >"$RUN/build.log" 2>&1 && dotnet build Compass.Api >>"$RUN/build.log" 2>&1) \
+    || die "the API did not build. See $RUN/build.log"
+  (cd "$REPO/api/Compass.Api" && ConnectionStrings__Default="$conn" dotnet ef database update --no-build >"$RUN/migrate.log" 2>&1) \
+    || die "migrations failed. See $RUN/migrate.log"
+
+  say "[3/6] API on $API_URL (market-data stubs forced)"
+  # The built DLL, not `dotnet run`: one process, so the recorded pid is the one that listens.
+  # Blank provider settings count as absent, which in Development selects the stubs whatever
+  # user-secrets or the calling shell hold.
+  (cd "$REPO/api/Compass.Api" && ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$API_URL" \
+    ConnectionStrings__Default="$conn" Finnhub__ApiKey='' Edgar__ContactEmail='' \
+    exec nohup dotnet "$API_DLL" >"$RUN/api.log" 2>&1) &
+  echo "API_PID=$!" >>"$STATE"
+  wait_for 60 "the API" curl -fsS "$API_URL/api/health"
+
+  say "[4/6] SPA on http://localhost:$WEB_PORT"
+  [ -d "$REPO/web/node_modules" ] || (cd "$REPO/web" && npm ci >"$RUN/npm.log" 2>&1) || die "npm ci failed in web/. See $RUN/npm.log"
+  (cd "$REPO/web" && PORT="$WEB_PORT" VERIFY_API_URL="$API_URL" \
+    exec nohup node node_modules/vite/bin/vite.js --config "$SKILL_DIR/vite.verify.config.ts" >"$RUN/web.log" 2>&1) &
+  echo "WEB_PID=$!" >>"$STATE"
+  wait_for 60 "the SPA" curl -fsS "$WEB_URL/"
+  wait_for 20 "the SPA's /api proxy" curl -fsS "$WEB_URL/api/health"
+
+  say "[5/6] Browser driver (headless Chrome, CDP on 127.0.0.1:$CDP_PORT)"
+  [ -d "$SKILL_DIR/node_modules/playwright-core" ] || (cd "$SKILL_DIR" && npm ci >"$RUN/driver-npm.log" 2>&1) || die "npm ci failed in $SKILL_DIR. See $RUN/driver-npm.log"
+  nohup "$chrome" --headless=new --remote-debugging-port="$CDP_PORT" --user-data-dir="$RUN/chrome" \
+    --no-first-run --no-default-browser-check --window-size=1280,900 about:blank >"$RUN/chrome.log" 2>&1 &
+  echo "CHROME_PID=$!" >>"$STATE"
+  wait_for 30 "Chrome" curl -fsS "http://127.0.0.1:$CDP_PORT/json/version"
+
+  say "[6/6] Doctor"
+  cmd_doctor
+}
+
+cmd_doctor() {
+  load_state
+  local bad=0
+  check() { # check <label> <command...>
+    local label=$1; shift
+    if "$@" >/dev/null 2>&1; then say "  ok    $label"; else say "  FAIL  $label"; bad=1; fi
+  }
+  owns() { lsof -nP -a -p "$1" -iTCP:"$2" -sTCP:LISTEN; }
+  status_is() { [ "$(curl -s -o /dev/null -w '%{http_code}' "${@:2}")" = "$1" ]; }
+
+  say "instance $RUN_ID  web $WEB_URL  api $API_URL  postgres 127.0.0.1:$PG_PORT"
+  check "postgres container $PG_CONTAINER is running" sh -c "[ \"\$(docker inspect -f '{{.State.Running}}' $PG_CONTAINER)\" = true ]"
+  check "schema is migrated (projections table exists)" docker exec "$PG_CONTAINER" psql -U compass -d compass -tAc 'select 1 from projections limit 0'
+  check "API pid ${API_PID:-?} owns port $API_PORT" owns "${API_PID:-0}" "$API_PORT"
+  check "API health answers 200" status_is 200 "$API_URL/api/health"
+  # A wrong login reads the user table: 401 means the API reaches the migrated database, 500 that it does not.
+  check "API reaches the database (unknown login answers 401)" status_is 401 -X POST -H 'Content-Type: application/json' \
+    -d '{"email":"nobody@example.test","password":"not-a-real-account"}' "$API_URL/api/auth/login"
+  check "API runs on the market-data stubs" grep -qi 'stub' "$RUN/api.log"
+  check "API binary matches the api/ sources (else: down, then up)" test "$API_FINGERPRINT" = "$(api_fingerprint)"
+  check "SPA pid ${WEB_PID:-?} owns port $WEB_PORT" owns "${WEB_PID:-0}" "$WEB_PORT"
+  check "SPA serves the app shell" sh -c "curl -fsS $WEB_URL/ | grep -q '<div id=\"root\">'"
+  check "SPA proxies /api to this API" status_is 200 "$WEB_URL/api/health"
+  check "Chrome pid ${CHROME_PID:-?} answers on CDP port $CDP_PORT" sh -c "kill -0 ${CHROME_PID:-0} && curl -fsS http://127.0.0.1:$CDP_PORT/json/version"
+  say "evidence: $EVIDENCE"
+  [ "$bad" -eq 0 ] || { say "NOT worth driving. Run '$0 down', then '$0 up'."; return 1; }
+  say "healthy"
+}
+
+cmd_down() {
+  [ -f "$STATE" ] || { say "nothing recorded; nothing to stop"; return 0; }
+  # shellcheck disable=SC1090
+  . "$STATE"
+  local name pid
+  for name in CHROME WEB API; do
+    eval "pid=\${${name}_PID:-}"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+      say "stopped $name (pid $pid)"
+    fi
+  done
+  if [ -n "${PG_CONTAINER:-}" ] && docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
+    docker rm -fv "$PG_CONTAINER" >/dev/null && say "removed container $PG_CONTAINER and its data"
+  fi
+  # Logs go with the evidence; the rest of the run directory is scratch.
+  if [ -n "${EVIDENCE:-}" ] && [ -d "$EVIDENCE" ]; then
+    mkdir -p "$EVIDENCE/logs"
+    cp "$RUN"/*.log "$EVIDENCE/logs/" 2>/dev/null || true
+  fi
+  rm -rf "$RUN"
+  say "evidence kept: ${EVIDENCE:-none}"
+}
+
+cmd_db() {
+  load_state
+  [ $# -eq 1 ] || die "usage: $0 db \"<one read-only SQL statement>\""
+  # A read-only transaction: this is for proving side effects, never for arranging them.
+  local out; out="$(docker exec "$PG_CONTAINER" psql -U compass -d compass -v ON_ERROR_STOP=1 \
+    -c 'set default_transaction_read_only = on' -c "$1" | sed 1d)"
+  say "$out"
+  printf '%s  db %s\n%s\n' "$(date +%H:%M:%S)" "$1" "$out" >> "$EVIDENCE/actions.log"
+}
+
+cmd_browser() {
+  load_state
+  WEB_URL="$WEB_URL" CDP_URL="http://127.0.0.1:$CDP_PORT" EVIDENCE="$EVIDENCE" \
+    ACCOUNT_EMAIL="$ACCOUNT_EMAIL" ACCOUNT_PASSWORD="$ACCOUNT_PASSWORD" \
+    node "$SKILL_DIR/browser.mjs" "$@"
+}
+
+cmd_info() { load_state; grep -v '^ACCOUNT_PASSWORD=' "$STATE"; }
+
+case "${1:-}" in
+  up) cmd_up ;;
+  doctor) cmd_doctor ;;
+  down) cmd_down ;;
+  info) cmd_info ;;
+  db) shift; cmd_db "$@" ;;
+  browser) shift; cmd_browser "$@" ;;
+  *) die "usage: $0 {up|doctor|info|browser <command>|db \"<sql>\"|down}  (see SKILL.md)" ;;
+esac
