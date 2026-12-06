@@ -2,7 +2,7 @@
 // The browser half of ./verify: one command per user action, against the one page of the Chrome
 // that `./verify up` started. Run it as `./verify browser <command>`; SKILL.md lists the commands.
 // Every command and its outcome is appended to $EVIDENCE/actions.log.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { chromium } from "playwright-core";
 
@@ -27,7 +27,7 @@ const USAGE = `usage: verify browser <command>
   url                                           the current address
 target: --role <aria role> --name <accessible name>   or   --label <label text>
         add --in <dialog|table|list name> to look inside one named region; names match exactly
-relative --path values land in ${EVIDENCE}`;
+relative --path values land in ${EVIDENCE}; a --path that already exists is refused`;
 
 const [command, ...rest] = process.argv.slice(2);
 const flags = {};
@@ -50,8 +50,10 @@ function log(outcome) {
   appendFileSync(join(EVIDENCE, "actions.log"), `${new Date().toTimeString().slice(0, 8)}  browser ${typed}\n          -> ${outcome}\n`);
 }
 
+// Evidence is written once: a capture never replaces an earlier one, in the evidence directory or out of it.
 const evidencePath = (path) => {
   const full = isAbsolute(path) ? path : join(EVIDENCE, path);
+  if (existsSync(full)) fail(`${full} already exists, and evidence is not overwritten. Give this capture another --path.`);
   mkdirSync(dirname(full), { recursive: true });
   return full;
 };
@@ -159,9 +161,10 @@ try {
     }
     case "snapshot": {
       const snapshot = `# ${where()}\n${await withoutPasswords(await page.locator("body").ariaSnapshot())}\n`;
-      if (flags.path) writeFileSync(evidencePath(flags.path), snapshot);
+      const full = flags.path ? evidencePath(flags.path) : undefined;
+      if (full) writeFileSync(full, snapshot);
       console.log(snapshot);
-      outcome = flags.path ? `saved ${evidencePath(flags.path)}` : "printed";
+      outcome = full ? `saved ${full}` : "printed";
       break;
     }
     case "screenshot": {

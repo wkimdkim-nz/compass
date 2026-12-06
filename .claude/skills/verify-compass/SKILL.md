@@ -76,7 +76,7 @@ the outcome and the address the page is at, and exits non-zero on failure.
 | `verify browser wait <target>` | Waits for it to be visible. Also `--text <text>`, `--gone <text>`, `--url <path>` |
 | `verify browser text <target>` / `value <target>` | Prints an element's text, or a field's current value. `value` refuses password fields |
 | `verify browser snapshot [--path <file>]` | Prints the page's ARIA tree under a `# <address>` line, with password values hidden |
-| `verify browser screenshot --path <file.png>` | Full-page PNG |
+| `verify browser screenshot --path <file.png>` | Full-page PNG. Like `snapshot --path`, it refuses a path that already exists: evidence is never overwritten |
 | `verify browser cookies` | Cookie names and attributes, never values |
 | `verify browser url` | The current address |
 

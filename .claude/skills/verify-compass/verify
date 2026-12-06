@@ -213,7 +213,7 @@ cmd_down() {
   # of the container's name, so it stays until the container is known to be gone.
   if [ -n "${PG_CONTAINER:-}" ]; then
     local found
-    found="$(docker ps -aq --filter "name=^/${PG_CONTAINER}\$" 2>/dev/null)" \
+    found="$(docker ps -aq --filter "name=^/${PG_CONTAINER}\$")" \
       || die "Docker did not answer, so container $PG_CONTAINER may still exist. The run state is kept: start Docker, then run '$0 down' again."
     if [ -n "$found" ]; then
       docker rm -fv "$PG_CONTAINER" >/dev/null \
@@ -235,9 +235,11 @@ cmd_db() {
   [ $# -eq 1 ] || die "usage: $0 db \"<one read-only SQL statement>\""
   # A read-only transaction: this is for proving side effects, never for arranging them.
   # A refused statement is evidence too, so its error is captured and logged before the failure is returned.
+  # Read-only arrives as a connection option, not a statement: nothing extra is printed, so the
+  # output is kept whole and an error on its first line (no container, no connection) survives.
   local out status=0
-  out="$(docker exec "$PG_CONTAINER" psql -U compass -d compass -v ON_ERROR_STOP=1 \
-    -c 'set default_transaction_read_only = on' -c "$1" 2>&1 | sed 1d)" || status=$?
+  out="$(docker exec -e PGOPTIONS='-c default_transaction_read_only=on' "$PG_CONTAINER" \
+    psql -U compass -d compass -v ON_ERROR_STOP=1 -c "$1" 2>&1)" || status=$?
   [ "$status" -eq 0 ] || out="FAILED (exit $status) $out"
   say "$out"
   printf '%s  db %s\n%s\n' "$(date +%H:%M:%S)" "$1" "$out" >> "$EVIDENCE/actions.log"
