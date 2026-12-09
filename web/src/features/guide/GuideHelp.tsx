@@ -2,13 +2,20 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { guideEntry } from "./guideEntries";
 
-/** The label the "?" follows and never wraps away from. A label with markup in it says how it reads aloud. */
-type Label = { children: string; name?: undefined } | { children: ReactNode; name: string };
+/**
+ * The label the "?" follows and never wraps away from. A label with markup in it says how it reads
+ * aloud, and so does a "?" with no label, which stands beside what it explains.
+ */
+type Label =
+  | { children: string; name?: undefined }
+  | { children: ReactNode; name: string }
+  | { children?: undefined; name: string };
 
 type Props = { id: string } & Label;
 
 /**
- * The circled "?" after a calculator label, and the popover it discloses: the guide entry's gist.
+ * The circled "?" after a calculator label, or beside the buttons it explains, and the popover it
+ * discloses: the guide entry's gist.
  * Escape and a click anywhere outside it close it, so opening another closes this one.
  */
 export function GuideHelp({ id, name, children }: Props) {
@@ -50,7 +57,7 @@ export function GuideHelp({ id, name, children }: Props) {
           className="help-marker"
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
-          // Named after the label on screen, not the guide entry, so what is heard matches what is seen.
+          // Named after what is on screen, not the guide entry, so what is heard matches what is seen.
           aria-label={`What is ${name ?? children}?`}
           onClick={() => setOpen(!open)}
         >
@@ -62,7 +69,7 @@ export function GuideHelp({ id, name, children }: Props) {
             {entry.anchor && <span className="help-anchor">Anchor on: {entry.anchor}</span>}
             {/* A new tab, so a projection being edited here is never lost to the guide. */}
             <Link to={`/guide#${entry.id}`} target="_blank" rel="noopener noreferrer">
-              Where to find it, in the guide ↗
+              {entry.group === "ai" ? "More in the guide ↗" : "Where to find it, in the guide ↗"}
             </Link>
           </span>
         )}

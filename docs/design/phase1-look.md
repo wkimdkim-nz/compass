@@ -178,8 +178,10 @@ How the app tells the user an action worked, or did not:
 
 The public `/guide` is a Read surface in the same statement grammar:
 
-- **A reference table in three groups**, Base facts, Assumptions and Outputs, each under a
-  statement caption. A row is the figure's name; *what it is, and how to choose it*; and *find it*.
+- **A reference table in four groups**, Base facts, Assumptions, Outputs, and Suggest and Review,
+  each under a statement caption. A row is the figure's name (for Suggest and Review, the
+  buttons'); *what it is, and how to choose it*; and *find it*. The Suggest and Review entry adds
+  *how it works* and *what it does not do* to the middle cell, and has nothing to find.
   The cells are prose, so they set from the top of the row in the label size, not at the row rhythm.
 - **On a phone** (`max-width: 30rem`) each row stacks into a block: the name as a heading, the
   explanation, then a small "Find it" over the sources and the filing note. Nothing scrolls sideways.
@@ -198,6 +200,9 @@ hover shows nothing, because touch screens have no hover.
   statement note (a heavy rule over a hairline, on paper) at most 18rem wide, holding the guide
   entry's *what*, its *anchor on* in the secondary ink where it has one, and "Where to find it, in
   the guide ↗". The text is the guide's own, from its content module.
+- **Suggest and Review** carry one "?" of their own, after the buttons rather than after a label,
+  named "What is Suggest and Review?". Its popover hangs from the start of the buttons' row, where
+  a phone has room for it, and its link reads "More in the guide ↗": a feature has nothing to find.
 - **One at a time.** Escape (handing focus back to the "?") and a click anywhere outside it close
   it, so opening another closes the first.
 - **The guide opens in a new tab**, so an edited projection is never lost, and nothing asks "leave

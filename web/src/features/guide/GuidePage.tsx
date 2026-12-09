@@ -3,13 +3,14 @@ import { useLocation } from "react-router";
 import { WorkedExample } from "./WorkedExample";
 import { GUIDE_ENTRIES, type GuideEntry } from "./guideEntries";
 
-const GROUPS: { group: GuideEntry["group"]; title: string; units: string }[] = [
-  { group: "fact", title: "Base facts", units: "Looked up, not guessed" },
-  { group: "assumption", title: "Assumptions", units: "Your guesses, pre-filled from filed history" },
-  { group: "output", title: "Outputs", units: "Worked out from the two above" },
+const GROUPS: { group: GuideEntry["group"]; title: string; units: string; rowHeader: string }[] = [
+  { group: "fact", title: "Base facts", units: "Looked up, not guessed", rowHeader: "Figure" },
+  { group: "assumption", title: "Assumptions", units: "Your guesses, pre-filled from filed history", rowHeader: "Figure" },
+  { group: "output", title: "Outputs", units: "Worked out from the two above", rowHeader: "Figure" },
+  { group: "ai", title: "Suggest and Review", units: "An AI model’s proposal, only when you ask", rowHeader: "Buttons" },
 ];
 
-/** Every figure on the calculator, what it means, and where to look it up. Public. */
+/** Every figure on the calculator, what it means, and where to look it up; then Suggest and Review. Public. */
 export function GuidePage() {
   // Entry ids are plain ASCII, so the fragment is matched as written: decoding it would only add a way to throw.
   const target = useLocation().hash.slice(1);
@@ -24,10 +25,11 @@ export function GuidePage() {
       <p className="note guide-intro">
         Every figure on the calculator: what it means, how to choose it, and where to look it up yourself. Compass
         pre-fills the base facts from the company's SEC filings and a market quote, and drafts the assumptions from its
-        filed history. Change a figure when you expect the future to differ from the past.
+        filed history. Change a figure when you expect the future to differ from the past. Suggest and Review, last,
+        ask an AI model for figures and its reasons.
       </p>
 
-      {GROUPS.map(({ group, title, units }) => (
+      {GROUPS.map(({ group, title, units, rowHeader }) => (
         <section key={group} aria-labelledby={`guide-${group}`}>
           <div className="caption">
             <span id={`guide-${group}`}>{title}</span>
@@ -36,7 +38,7 @@ export function GuidePage() {
           <table className="statement-table guide-table" aria-labelledby={`guide-${group}`}>
             <thead>
               <tr>
-                <th scope="col">Figure</th>
+                <th scope="col">{rowHeader}</th>
                 <th scope="col">What it is, and how to choose it</th>
                 <th scope="col">Find it</th>
               </tr>
@@ -62,6 +64,8 @@ function EntryRow({ entry, targeted }: { entry: GuideEntry; targeted: boolean })
       <td>
         <p>{entry.what}</p>
         <Labelled label="Anchor on" text={entry.anchor} />
+        <Labelled label="How it works" text={entry.how} />
+        <Labelled label="What it does not do" text={entry.limits} />
         <Labelled label="Sanity check" text={entry.sanity} />
       </td>
       <td>
