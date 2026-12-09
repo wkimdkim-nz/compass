@@ -71,6 +71,31 @@ describe("Suggest and Review", () => {
     expect(fakeApi.requestCount("GET /api/ai/NOSUCH/availability")).toBe(0);
   });
 
+  it("are switched off with a try-again reason, not a typed-by-hand one, when the lookup failed", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    fakeApi.failFundamentals();
+    await calculatorFor("AAPL");
+
+    await screen.findByText(/could not confirm them just now/i);
+    for (const button of [suggest(), review()]) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription(/could not confirm them just now\. reload the page to try again/i);
+    }
+    expect(screen.queryByText(/typed in by hand/i)).not.toBeInTheDocument();
+    expect(count()).not.toBeInTheDocument();
+  });
+
+  it("say they are not set up, rather than to try again, when the lookup failed on a server without them", async () => {
+    fakeApi.seedUser();
+    fakeApi.aiNotConfigured();
+    fakeApi.failFundamentals();
+    await calculatorFor("AAPL");
+
+    await screen.findByText(/not set up/i);
+    expect(suggest()).toHaveAccessibleDescription(/suggest and review are not set up on this server/i);
+  });
+
   it("are switched off with the reset time once today's requests are used", async () => {
     fakeApi.seedUser();
     fakeApi.useAiRequests(10);

@@ -135,6 +135,8 @@ export function CalculatorPage() {
         key={`${ticker}:${found ? "found" : "manual"}`}
         company={{ ticker, companyName: companyName ?? ticker, cik: found?.cik ?? saved?.cik ?? null }}
         baseFacts={found?.baseFacts}
+        // 404 and 422 are lasting answers about the Company; anything else is an outage a retry may clear.
+        lookup={found ? "found" : isStatus(lookup.error, 404) || isStatus(lookup.error, 422) ? "none" : "failed"}
         seeded={found?.scenarios ?? []}
         saved={saved}
         notice={lookupNotice({ ticker, found, error: lookup.error, hasSaved: saved !== undefined, retry: () => void lookup.refetch() })}

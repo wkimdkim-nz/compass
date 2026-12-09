@@ -1,10 +1,15 @@
 import { useId } from "react";
 import { useGetAiAvailabilityQuery, type AiAvailability } from "./aiApi";
 
+/**
+ * How the page's own Ticker lookup went. `none` is a Company Compass has no readable filings for, so
+ * its form is typed by hand and never eligible; `failed` is an outage, which a retry may clear.
+ */
+export type LookupOutcome = "found" | "none" | "failed";
+
 type Props = {
   ticker: string;
-  /** Whether the page's own lookup found the Company: a form filled by hand is never eligible. */
-  resolved: boolean;
+  lookup: LookupOutcome;
 };
 
 const SENT_LINE =
@@ -20,8 +25,8 @@ type Ask = {
   count: Pick<AiAvailability, "remaining" | "dailyLimit"> | null;
 };
 
-function ask(resolved: boolean, availability: AiAvailability | undefined, failed: boolean): Ask {
-  if (!resolved) {
+function ask(lookup: LookupOutcome, availability: AiAvailability | undefined, failed: boolean): Ask {
+  if (lookup === "none") {
     return {
       available: false,
       reason: {
@@ -39,20 +44,21 @@ function ask(resolved: boolean, availability: AiAvailability | undefined, failed
   }
   // Not while the answer is awaited: a press then could not be told whether it may run.
   if (!availability) return { available: false, reason: null, count: null };
-  if (!availability.eligible) {
+  // Before eligibility: a server without them stays that way, whatever a retry brings.
+  if (!availability.configured) {
+    return {
+      available: false,
+      reason: { text: "Suggest and Review are not set up on this server, so they are switched off." },
+      count: null,
+    };
+  }
+  if (lookup === "failed" || !availability.eligible) {
     return {
       available: false,
       reason: {
         text: "Suggest and Review need the company's filed figures, and Compass could not confirm them just now. Reload the page to try again.",
         failure: true,
       },
-      count: null,
-    };
-  }
-  if (!availability.configured) {
-    return {
-      available: false,
-      reason: { text: "Suggest and Review are not set up on this server, so they are switched off." },
       count: null,
     };
   }
@@ -73,10 +79,11 @@ function ask(resolved: boolean, availability: AiAvailability | undefined, failed
  * left today, and where the figures go. Whether they can run is the API's to say, with no call to
  * the model.
  */
-export function AiAsk({ ticker, resolved }: Props) {
+export function AiAsk({ ticker, lookup }: Props) {
   const reasonId = useId();
-  const { currentData, isError } = useGetAiAvailabilityQuery(ticker, { skip: !resolved });
-  const { available, reason, count } = ask(resolved, currentData, isError);
+  // Still asked after a failed lookup: only the server can say whether the feature is set up at all.
+  const { currentData, isError } = useGetAiAvailabilityQuery(ticker, { skip: lookup === "none" });
+  const { available, reason, count } = ask(lookup, currentData, isError);
 
   return (
     <div className="ai-ask">
