@@ -53,8 +53,14 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
   > **Amended 2026-12-05 (answer-quality prototype, #124).** The list is `sec.gov`, `cnbc.com` and
   > `fool.com`. Reuters and AP cannot be on it: both block Anthropic's crawler, and the Claude API
   > refuses a request whose allow-list names either. Transcripts earned their place, cited in
-  > every searched run. `fool.com` also carries opinion articles, and some were cited; whether to
-  > narrow it to the transcript pages is open.
+  > every searched run. `fool.com` also carries opinion articles, and some were cited.
+  >
+  > **Decided 2026-12-05.** `fool.com` is narrowed to its transcript pages
+  > (`fool.com/earnings/call-transcripts`), in the search allow-list and in Compass's own check on
+  > source links: the domain was added for transcripts, and an opinion article is nearer to advice
+  > than anything else on the list. The prototype did not try a path in the allow-list. If the
+  > Claude API refuses one, the whole domain stays and the prompt tells the model to cite
+  > transcripts only; a link the model relied on is never hidden.
 - Nothing that identifies the user is sent. The page says the figures go to Anthropic's Claude.
 
 **What it costs and who may use it**
@@ -70,8 +76,13 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
   > **Amended 2026-12-05 (answer-quality prototype, #124).** A request measured US$0.18 to
   > US$0.21, so the backstop is about 100 requests a month: roughly ten days of one user at the
   > full daily limit. Both figures stand as decided, which means the backstop, not the daily
-  > limit, is what a handful of active users will meet first. Whether to lower the daily limit is
-  > open.
+  > limit, is what a handful of active users will meet first.
+  >
+  > **Decided 2026-12-05.** Both stay: 10 a day and US$20 a month. The budget is a ceiling on what
+  > can be lost, not a level of service, and the feature going dark for the rest of a month is
+  > accepted. Input tokens, mostly the search results, are about half the cost of a request, so
+  > lower effort would save little and is not measured further. A cheaper model is the next lever
+  > if the backstop is ever met in practice, after its answers are checked.
 - With no key configured the API still starts, in every environment, and the buttons are disabled
   with the reason. This differs on purpose from the Finnhub key (ADR 0010), whose absence fails
   startup outside Development: a lookup is the product, this is an extra, and a canned answer shown
@@ -97,6 +108,39 @@ longer than CloudFront's 30 seconds to first byte.
 > the basic web search tool: on the newer one, which searches through code, a cap of two was spent
 > on a repeated first attempt and the answer came back unsourced.
 
+> **Amended 2026-12-05 (decisions after both prototypes, #124).** The prototypes left eight things
+> for the owner. The limits and the `fool.com` path are recorded beside the rules they belong to,
+> above. The rest:
+>
+> - **Basis.** Every proposed figure states one **Basis** (glossary): *sourced*, *filed figures*
+>   or *general knowledge*. *Filed figures* is new: the figure follows from the Base Facts or the
+>   filed history Compass sent, such as a dilution rate that continues the filed share count. It
+>   needs no link. A figure has one Basis, the strongest that applies, in that order; its
+>   Rationale may still mention the others.
+> - **No sourced figure at all.** The answer is shown, with a notice above the proposal that no
+>   recent sources were found and it rests on the filed figures and the model's general knowledge,
+>   which may be out of date. Refusing it would discard reasoned figures already paid for, and
+>   figures from general knowledge were always allowed when flagged. It counts against the daily
+>   limit.
+> - **Net margin on a price-to-sales Scenario.** Still proposed, and marked on the page as not
+>   used while the Scenario is on P/S. A save needs a margin for every Scenario, the figure is
+>   what would apply on P/E, and an answer stays a fixed twelve figures.
+> - **The Horizon of a Scenario the user does not have,** or whose Horizon is blank: the Base
+>   Scenario's Horizon, otherwise that of the first Scenario that has one, otherwise 5 years, as
+>   the Ticker lookup seeds. It is settled before the request, told to the model, and written
+>   into the column when the Scenario is added, which says where it came from. The AI still never
+>   proposes a Horizon.
+> - **After Accept.** The proposal is written as a mark under each of the user's figures (the
+>   layout prototype's variant A). An accepted figure keeps a mark, changed to a quiet "accepted"
+>   tick that still opens the Rationale and its sources, so the rows stay in line and the reasons
+>   stay readable. The marks go when the proposal is dismissed, and for one figure when the user
+>   edits it. They are page state: nothing is saved, and "no marker" under *What is kept* stands.
+> - **While it searches.** Nothing readable arrives for 16 to 25 seconds. The page shows named
+>   steps where the prose will appear (reading the filed figures, searching for recent earnings,
+>   reading what it found), each replacing the last and announced once to a screen reader, with
+>   a line that an answer usually takes about 40 seconds. The wording is Compass's own. Search
+>   queries, page titles and the model's thinking are not shown: they are text nobody has checked.
+
 ## Consequences
 
 - ADR 0006 is amended: "no warnings on individual inputs" now means no *unprompted* ones.
@@ -108,8 +152,9 @@ longer than CloudFront's 30 seconds to first byte.
 - The allow-list is the only control over source quality, and investor-relations sites cannot be on
   it, since each Company has its own domain.
 - An answer can be complete, in bounds and wholly unsourced: with no search result to rest on, the
-  model says so and answers from general knowledge. Two prototype runs did. Whether Compass shows
-  such an answer, flags it or refuses it is open (amended 2026-12-05).
+  model says so and answers from general knowledge. Two prototype runs did. Compass shows such an
+  answer with a notice above it, and it counts against the daily limit like any other (amended
+  2026-12-05, below).
 - A second external dependency with its own secret, and the first one the API runs without.
 - Alternatives turned down: Review only, with no figures of its own (the user wanted to see how a
   figure was reached); Compass's figures alone with no web search (answers would stop at the
