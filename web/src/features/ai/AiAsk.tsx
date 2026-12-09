@@ -10,21 +10,62 @@ type Props = {
 const SENT_LINE =
   "Pressing either sends this Company's filed figures and your Horizons to Anthropic's Claude; a Review also sends your assumptions. Nothing that identifies you is sent.";
 
-/** The next UTC midnight on the reader's own clock. */
-const localTime = (moment: string) => new Date(moment).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/** A moment as a time of day on the reader's own clock. */
+const clockTime = (moment: string) => new Date(moment).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-/** Why the buttons cannot run, in plain words, or null when they can. */
-function unavailableReason(availability: AiAvailability | undefined, resolved: boolean, failed: boolean): string | null {
-  if (failed) return "Suggest and Review could not be checked just now. Reload the page to try again.";
-  if (!availability) return null;
-  if (!resolved || !availability.eligible) {
-    return "Suggest and Review need a company Compass has looked up. This one was typed in by hand, so the AI has no confirmed company or filed history to work from.";
+/** What the buttons show: whether they can run, why not, and the count when it means something. */
+type Ask = {
+  available: boolean;
+  reason: { text: string; failure?: true } | null;
+  count: Pick<AiAvailability, "remaining" | "dailyLimit"> | null;
+};
+
+function ask(resolved: boolean, availability: AiAvailability | undefined, failed: boolean): Ask {
+  if (!resolved) {
+    return {
+      available: false,
+      reason: {
+        text: "Suggest and Review need a company Compass has looked up. This one was typed in by hand, so the AI has no confirmed company or filed history to work from.",
+      },
+      count: null,
+    };
   }
-  if (!availability.configured) return "Suggest and Review are not set up on this server, so they are switched off.";
+  if (failed) {
+    return {
+      available: false,
+      reason: { text: "Suggest and Review could not be checked just now. Reload the page to try again.", failure: true },
+      count: null,
+    };
+  }
+  // Not while the answer is awaited: a press then could not be told whether it may run.
+  if (!availability) return { available: false, reason: null, count: null };
+  if (!availability.eligible) {
+    return {
+      available: false,
+      reason: {
+        text: "Suggest and Review need the company's filed figures, and Compass could not confirm them just now. Reload the page to try again.",
+        failure: true,
+      },
+      count: null,
+    };
+  }
+  if (!availability.configured) {
+    return {
+      available: false,
+      reason: { text: "Suggest and Review are not set up on this server, so they are switched off." },
+      count: null,
+    };
+  }
   if (availability.remaining <= 0) {
-    return `You have used today's ${availability.dailyLimit} requests. They reset at midnight UTC, ${localTime(availability.resetsAt)} your time.`;
+    return {
+      available: false,
+      reason: {
+        text: `You have used today's ${availability.dailyLimit} requests. They reset at midnight UTC, ${clockTime(availability.resetsAt)} your time.`,
+      },
+      count: availability,
+    };
   }
-  return null;
+  return { available: true, reason: null, count: availability };
 }
 
 /**
@@ -34,12 +75,8 @@ function unavailableReason(availability: AiAvailability | undefined, resolved: b
  */
 export function AiAsk({ ticker, resolved }: Props) {
   const reasonId = useId();
-  const { currentData: availability, isError } = useGetAiAvailabilityQuery(ticker);
-  const reason = unavailableReason(availability, resolved, isError);
-  // Not while the answer is awaited either: a press then could not be told whether it may run.
-  const off = availability === undefined || reason !== null;
-  // A count means nothing for a feature that is off, or a company it can never run for.
-  const counted = availability !== undefined && availability.configured && availability.eligible && resolved;
+  const { currentData, isError } = useGetAiAvailabilityQuery(ticker, { skip: !resolved });
+  const { available, reason, count } = ask(resolved, currentData, isError);
 
   return (
     <div className="ai-ask">
@@ -50,21 +87,21 @@ export function AiAsk({ ticker, resolved }: Props) {
             key={label}
             type="button"
             className="btn btn-quiet"
-            aria-disabled={off}
+            aria-disabled={!available}
             aria-describedby={reason ? reasonId : undefined}
           >
             {label}
           </button>
         ))}
-        {counted && (
+        {count && (
           <span className="note">
-            {availability.remaining} of {availability.dailyLimit} left today
+            {count.remaining} of {count.dailyLimit} left today
           </span>
         )}
       </div>
       {reason ? (
-        <p id={reasonId} className="mt-2">
-          {reason}
+        <p id={reasonId} className={reason.failure ? "statement-note mt-2" : "mt-2"}>
+          {reason.text}
         </p>
       ) : (
         <p className="note mt-2 text-xs">{SENT_LINE}</p>

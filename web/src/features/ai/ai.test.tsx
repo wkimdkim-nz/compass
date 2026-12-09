@@ -67,6 +67,8 @@ describe("Suggest and Review", () => {
       expect(button).toHaveAccessibleDescription(/this one was typed in by hand/i);
     }
     expect(count()).not.toBeInTheDocument();
+    // The page's own lookup already said so: there is nothing for the server to add.
+    expect(fakeApi.requestCount("GET /api/ai/NOSUCH/availability")).toBe(0);
   });
 
   it("are switched off with the reset time once today's requests are used", async () => {
@@ -79,4 +81,14 @@ describe("Suggest and Review", () => {
     expect(suggest()).toHaveAccessibleDescription(/you have used today's 10 requests\. they reset at midnight utc/i);
   });
 
+  it("are switched off with a plain message when they could not be checked", async () => {
+    fakeApi.seedUser();
+    fakeApi.failAiAvailability();
+    await calculatorFor("AAPL");
+
+    await screen.findByText(/could not be checked just now/i);
+    expect(suggest()).toHaveAttribute("aria-disabled", "true");
+    expect(suggest()).toHaveAccessibleDescription(/suggest and review could not be checked just now/i);
+    expect(count()).not.toBeInTheDocument();
+  });
 });

@@ -71,8 +71,7 @@ builder.Services.AddEdgarClient();
 builder.Services.AddMarketDataPorts(marketDataProviders);
 builder.Services.AddScoped<TickerLookup>();
 
-// No adapter behind IAiModel yet. Without a key the API still starts, in every environment, and
-// the feature reports itself as not configured (ADR 0012) — unlike the market-data settings above.
+// Unlike the market-data settings above, a missing key stops no environment (ADR 0012).
 builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.SectionName));
 builder.Services.AddScoped<AiAvailability>();
 

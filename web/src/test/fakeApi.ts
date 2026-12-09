@@ -56,6 +56,7 @@ type State = {
   aiConfigured: boolean;
   /** Suggest and Review requests the signed-in user has made today. */
   aiUsed: number;
+  aiAvailabilityDown: boolean;
 };
 
 const freshState = (): State => ({
@@ -77,6 +78,7 @@ const freshState = (): State => ({
   saveOutputs: null,
   aiConfigured: true,
   aiUsed: 0,
+  aiAvailabilityDown: false,
 });
 
 const AI_DAILY_LIMIT = 10;
@@ -171,6 +173,7 @@ const handlers = [
   http.get("/api/ai/:ticker/availability", ({ request, params }) => {
     count(request);
     if (!state.session) return unauthorized();
+    if (state.aiAvailabilityDown) return problem(503, "Service Unavailable");
     const now = new Date();
     return HttpResponse.json({
       configured: state.aiConfigured,
@@ -411,6 +414,11 @@ export const fakeApi = {
   /** The API has no Claude key: Suggest and Review are off for everyone. */
   aiNotConfigured() {
     state.aiConfigured = false;
+  },
+
+  /** The availability read answers 503, as when the database cannot be reached. */
+  failAiAvailability() {
+    state.aiAvailabilityDown = true;
   },
 
   /** The signed-in user has already made this many Suggest and Review requests today. */

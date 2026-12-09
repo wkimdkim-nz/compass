@@ -211,7 +211,7 @@
     @apply text-right text-sm font-normal text-ink-2;
   }
 
-  /* Suggest and Review, under the Assumptions caption: the buttons and the count on one line, a note beneath. */
+  /* Suggest and Review, under the Assumptions caption. */
   .ai-ask {
     @apply border-b border-hairline py-3 text-sm;
   }

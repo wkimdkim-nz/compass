@@ -10,7 +10,7 @@ namespace Compass.Api.Ai;
 /// Whether the Ticker lookup resolves the Company. A company it does not (typed in by hand) has no
 /// confirmed identity or filed history to reason from; one whose quote alone failed is still eligible.
 /// </param>
-/// <param name="Remaining">The caller's requests left today: never below nothing.</param>
+/// <param name="Remaining">The caller's requests left today, never below 0.</param>
 /// <param name="ResetsAt">The next UTC midnight, when the day's count starts again.</param>
 public sealed record AiAvailabilityResponse(
     bool Configured,
