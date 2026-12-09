@@ -117,6 +117,14 @@ export Edgar__ContactEmail=<you@example.com>
 `dotnet user-secrets remove "Finnhub:ApiKey"` and `unset Edgar__ContactEmail` go back to the stubs.
 The test suite pins both absent and never calls a provider, whatever the machine holds.
 
+### The Claude key (optional everywhere)
+
+Suggest and Review (ADR 0012) need a Claude API key, `Claude:ApiKey`, from `dotnet user-secrets`
+locally like the Finnhub key. Without one the API still starts, **in every environment**, and
+reports the feature as not configured, so the buttons are switched off with the reason. No stub
+stands in for the model. The daily limit and the model settings sit beside it in `appsettings.json`
+under `Claude`. The test suite pins the key absent.
+
 To throw the database away: `docker compose down -v`.
 
 ## The container image
@@ -279,7 +287,7 @@ cd api && dotnet test
 
 **SPA — the rendered-app seam.** Vitest renders the real routes and the real store, with MSW
 standing in for `/api/*` (`web/src/test/fakeApi.ts`: sessions, the ticker lookup with its 404, 422,
-503 and partial-200 answers, and the projection endpoints), so the tests drive the landing page
+503 and partial-200 answers, the projection endpoints, and the AI availability read), so the tests drive the landing page
 and the calculator as a user would. Nothing in the app is mocked. The one test-only shim, in
 `web/src/test/setup.ts`, resolves the app's relative `/api` URLs against jsdom's location the
 way a browser would, because Node's `Request` refuses relative URLs.
@@ -311,6 +319,7 @@ All under `/api`, JSON bodies only, ProblemDetails on every error.
 | `POST /api/auth/logout` | 204 | Ends the session on the server. 401 when there is no session to end. |
 | `GET /api/auth/me` | 200, `{ id, email }` | The session check. 401 (no redirect) when signed out. |
 | `GET /api/tickers/{symbol}` | 200, `{ ticker, companyName, cik, baseFacts, history, scenarios, missing }` | The ticker lookup (ADR 0010). Raw values and decimal rates. `scenarios` is Bear, Base, Bull seeded from `history` (ADR 0004, amended), or empty when there is nothing sound to seed from: fewer than two years of it, no current net margin (TTM revenue not positive), or revenue or shares that start or end at nothing or below, which no growth rate can be taken over. Bear is never below −1, the lowest rate the calculators take. 404 unknown ticker; 422 a filer that cannot be normalised, with the plain reason in `detail`; 503 when the fundamentals source fails. When only the quote fails it is still a 200: `baseFacts.currentPrice` is null, `missing` is `["currentPrice"]`, and each scenario's `exitMultiple` keeps its `kind` with a null `value`. On the stub ports the tickers are `AAPL` (profitable), `LCID` (unprofitable), `MRP` (one year of history, no scenarios) and `TSM` (422), all with made-up figures at a price of 100. |
+| `GET /api/ai/{ticker}/availability` | 200, `{ configured, eligible, dailyLimit, remaining, resetsAt }` | Whether Suggest and Review can run for this Company and the caller (ADR 0012), with no call to the AI model. `configured` is false when the API has no Claude key. `eligible` is whether the ticker lookup resolves the Company: false for an unknown ticker, an unsupported filer or a fundamentals source that is down, true when only the quote failed. `remaining` is the caller's requests left this UTC day, never below 0, and `resetsAt` the next UTC midnight. |
 | `GET /api/projections` | 200, `[{ ticker, companyName, scenarios, updatedAt }]` | The caller's projections, newest `updatedAt` first; an empty array when there are none. `scenarios` holds the names of those saved, `bear`, `base`, `bull` in that order. Read from the database alone: no ticker lookup and no call to the Fundamentals or Quote source (ADR 0004, amended 2026-11-24). |
 | `POST /api/projections` | 201, `{ ticker, companyName, cik, createdAt, updatedAt, scenarios }` | Creates the caller's projection for a company (ADR 0004, amended). Body: `{ ticker, companyName, cik, baseFacts: { currentPrice, ttmRevenue, dilutedShares }, scenarios }`, with one to three scenarios, each `{ name, growthRate, futureNetMargin, exitMultiple: { kind, value }, dilutionRate, horizon }` and named `bear`, `base` or `bull` at most once. `cik` is null for a company typed in by hand. Every scenario is recomputed by the .NET calculator against the `baseFacts` sent, and answered with its `outputs: { futurePrice, x, cagr }`; the base facts and the outputs are then let go, never stored. 409 when the caller already has a projection for that ticker, whatever its case. 400 with field errors under `errors`, keyed as the body spells the field (`scenarios[1].horizon`, `baseFacts.currentPrice`), for a figure left out of the body (never read as zero) and for anything the calculator rejects or the record cannot hold. |
 | `PUT /api/projections/{ticker}` | 200, as the create | Replaces the projection's company name, CIK and scenarios; same body, less the `ticker` (one that names another ticker is a 400). 404 when the caller has no projection for that ticker. 409 when another replace of the same projection landed at the same moment: load it again before replacing it. |

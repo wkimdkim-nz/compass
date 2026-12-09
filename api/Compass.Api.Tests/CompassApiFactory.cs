@@ -1,3 +1,4 @@
+using Compass.Api.Ai;
 using Compass.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -29,6 +30,8 @@ public class CompassApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment(Environment);
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
         builder.WithoutMarketDataSettings();
+        // Pinned absent for the same reason: a developer's own user-secrets key must not reach the suite.
+        builder.UseSetting(ClaudeOptions.ApiKeySetting, "");
     }
 
     public async Task InitializeAsync()

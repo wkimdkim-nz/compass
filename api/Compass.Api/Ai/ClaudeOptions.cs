@@ -1,0 +1,33 @@
+namespace Compass.Api.Ai;
+
+/// <summary>
+/// What Suggest and Review need to reach Claude, and the limits they run under (ADR 0012). The
+/// defaults are in <c>appsettings.json</c>; only the key is a secret.
+/// </summary>
+public sealed class ClaudeOptions
+{
+    public const string SectionName = "Claude";
+
+    /// <summary>
+    /// The configuration key, in every environment. Locally it comes from <c>dotnet user-secrets</c>;
+    /// never from source. Unlike the Finnhub key, its absence does not stop the API starting
+    /// anywhere: the feature is reported as not configured instead (ADR 0012).
+    /// </summary>
+    public const string ApiKeySetting = $"{SectionName}:{nameof(ApiKey)}";
+
+    public string? ApiKey { get; set; }
+
+    /// <summary>Requests per user per UTC day.</summary>
+    public int DailyLimit { get; set; }
+
+    public string Model { get; set; } = "";
+
+    /// <summary>The thinking effort asked of the model: <c>low</c>, <c>medium</c> or <c>high</c>.</summary>
+    public string Effort { get; set; } = "";
+
+    /// <summary>The most web searches one request may make.</summary>
+    public int MaxSearches { get; set; }
+
+    /// <summary>Absent means unset or blank, as for the market-data settings.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+}
