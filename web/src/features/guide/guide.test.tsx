@@ -52,6 +52,30 @@ describe("the guide", () => {
       ["the-x", "The X (return multiple)"],
       ["cagr", "CAGR"],
     ]);
+    expect(entries(/suggest and review/i)).toEqual([["suggest-and-review", "Suggest and Review"]]);
+  });
+
+  it("says what Suggest and Review do and do not do", async () => {
+    renderApp("/guide");
+    await guideHeading();
+    const entry = screen.getByRole("row", { name: /^suggest and review/i });
+
+    // ADR 0012: proposed figures with reasons and sources, never the Horizon or a Base Fact, nothing
+    // changed until accepted, an AI model's proposal and not advice, 10 a day, nothing saved.
+    for (const rule of [
+      /each with its reasons and sources/i,
+      /Rationale/,
+      /Basis/,
+      /never proposes the Horizon or a base fact/i,
+      /nothing in the form changes until you accept/i,
+      /can be wrong or out of date, and is not investment advice/i,
+      /at most 10 requests a day/i,
+      /nothing of the Suggestion, Review or Rationale is saved/i,
+    ]) {
+      expect(entry).toHaveTextContent(rule);
+    }
+    expect(entry).toHaveTextContent(/Before you accept: Everything it proposes is an AI model’s proposal/);
+    expect(entry).not.toHaveTextContent(/Sanity check/);
   });
 
   it("links outside sources at their home pages only, each in a new tab", async () => {

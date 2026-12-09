@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { fakeApi } from "../../test/fakeApi";
 import { renderApp } from "../../test/renderApp";
 
@@ -104,6 +105,28 @@ describe("Suggest and Review", () => {
     await screen.findByText("0 of 10 left today");
     expect(suggest()).toHaveAttribute("aria-disabled", "true");
     expect(suggest()).toHaveAccessibleDescription(/you have used today's 10 requests\. they reset at midnight utc/i);
+  });
+
+  it("carry a “?” that opens their guide entry, linked in a new tab", async () => {
+    fakeApi.seedUser();
+    await calculatorFor("AAPL");
+    const user = userEvent.setup();
+    const help = screen.getByRole("button", { name: "What is Suggest and Review?" });
+
+    await user.click(help);
+
+    expect(help).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/ask an AI model to propose figures for your guesses/i)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /in the guide/i });
+    expect(link).toHaveAttribute("href", "/guide#suggest-and-review");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("keep their “?” when they are switched off", async () => {
+    fakeApi.seedUser();
+    await calculatorFor("NOSUCH");
+
+    expect(screen.getByRole("button", { name: "What is Suggest and Review?" })).toBeInTheDocument();
   });
 
   it("are switched off with a plain message when they could not be checked", async () => {

@@ -159,6 +159,33 @@ Decisions from the grilling of 2026-11-22: spec issue #98, broken into build tic
 > issue [#98](https://github.com/wkimdkim-nz/compass/issues/98) lists the pull request for each
 > ticket.
 
+## Phase 3 — AI Suggestion and Review
+
+Decisions from the grillings of 2026-12-04 and 2026-12-05 and two throwaway prototypes: ADR 0012
+(amending ADR 0006) and spec issue #124, broken into build tickets #127–#134 (sub-issues of #124).
+An AI model (Claude Opus 5.5, called from the API, never the browser) proposes the four guesses
+for Bear, Base and Bull, each with a **Rationale**, its **Basis** and its sources, only when the
+user asks, only for a Company the Ticker lookup resolved, and never the Horizon or the Base Facts.
+Nothing changes until the user accepts, and nothing of it is saved. 10 requests per user per UTC
+day; a US$20 monthly spend limit on the key, set in the Anthropic console.
+
+- [x] **Availability** (#127). The Suggest and Review buttons, the count left today, and each
+      reason they are switched off, with no call to the model.
+- [x] **Guide and product docs** (#128). The Guide's Suggest and Review entry, read by the page
+      and the "?" beside the buttons; `PRODUCT.md`'s per-input-warnings constraint narrowed to
+      unprompted ones.
+- [ ] **Suggest tracer bullet** (#129). A streamed Suggestion, written as marks under the user's
+      figures, and Accept all.
+- [ ] **Full answer check** (#130). Every figure present, in bounds, with a Rationale and one Basis;
+      source links on the allow-list; the no-recent-sources notice.
+- [ ] **Rationale and per-Scenario Accept** (#131). Each mark opens its Rationale; Accept or Add per
+      Scenario.
+- [ ] **Waiting and failures** (#132). Named progress steps, the keep-alive inside CloudFront's 30
+      seconds, one plain message for every failure.
+- [ ] **Review** (#133). Commentary on the user's own Assumption Set.
+- [ ] **Claude adapter and deploy** (#134). The adapter, its secret in the foundation stack, and the
+      smoke script's availability check.
+
 ## Later
 
 - [ ] Compare Bear/Base/Bull (and multiple projections) side by side.

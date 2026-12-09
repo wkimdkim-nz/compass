@@ -3,12 +3,18 @@ export type GuideEntry = {
   /** The entry's address on the guide, `/guide#<id>`. Links point at it, so it never changes. */
   id: string;
   name: string;
-  group: "fact" | "assumption" | "output";
+  group: "fact" | "assumption" | "output" | "ai";
   /** One sentence. */
   what: string;
   /** What to base the guess on. */
   anchor?: string;
+  /** How a feature works, for an entry that is a feature rather than a figure. */
+  how?: string;
+  /** What a feature never does. */
+  limits?: string;
   sanity?: string;
+  /** A feature's disclaimer, kept apart from a figure's sanity check because it warns rather than checks. */
+  caveat?: string;
   /** Home pages only: a ticker-specific address rots, and the guide has no ticker to build one from. */
   sources: { label: string; href: string }[];
   /** Where the figure sits in a 10-K or 10-Q. */
@@ -132,6 +138,19 @@ export const GUIDE_ENTRIES: readonly GuideEntry[] = [
     name: "CAGR",
     group: "output",
     what: "The X spread evenly over the horizon as a yearly return: X^(1 ÷ years) − 1.",
+    sources: [],
+  },
+  {
+    id: "suggest-and-review",
+    name: "Suggest and Review",
+    group: "ai",
+    what: "Ask an AI model to propose figures for your guesses, each with its reasons and sources; nothing in the form changes until you accept them.",
+    how:
+      "Suggest proposes a growth rate, future net margin, exit multiple (P/E or P/S) and dilution rate for each of Bear, Base and Bull. Review reads the figures you have entered: it says plainly where one is reasonable, offers its own where it disagrees, and proposes one where a field is blank. Every proposed figure carries a Rationale: the reasoning in plain words, with its Basis, the strongest that applies of sourced (a page it found, linked so you can check it), filed figures (it follows from the base facts or the company’s filed history) or general knowledge (the model’s own, which may be out of date). Accept the figures for one Scenario or for all of them, or dismiss them.",
+    limits:
+      "It never proposes the Horizon or a base fact. Nothing in the form changes until you accept, and accepting does not save the projection: Save and Update stay yours. Nothing of the Suggestion, Review or Rationale is saved. Each account has at most 10 requests a day, counted once a request reaches the model and reset at midnight UTC. It works only for a company Compass looked up, not one typed in by hand.",
+    caveat:
+      "Everything it proposes is an AI model’s proposal: it can be wrong or out of date, and is not investment advice. Read each figure’s Rationale and open its sources before you accept it.",
     sources: [],
   },
 ];

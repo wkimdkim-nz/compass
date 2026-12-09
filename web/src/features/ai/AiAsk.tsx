@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { GuideHelp } from "../guide/GuideHelp";
 import { useGetAiAvailabilityQuery, type AiAvailability } from "./aiApi";
 
 /**
@@ -100,6 +101,7 @@ export function AiAsk({ ticker, lookup }: Props) {
             {label}
           </button>
         ))}
+        <GuideHelp id="suggest-and-review" name="Suggest and Review" />
         {count && (
           <span className="note">
             {count.remaining} of {count.dailyLimit} left today

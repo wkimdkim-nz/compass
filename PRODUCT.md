@@ -98,7 +98,8 @@ up (#73) and to save, replace and load a projection (#74). The current UI is an 
   outside scope is manual entry, a first-class path (an un-pre-filled form, not a separate mode).
   NZX/ASX are not covered and no free source exists; do not imply otherwise.
 - Numbers are hypothetical and assumption-driven; never present them as predictions.
-- No per-input warnings (grilling round 2); the disclaimer is the guardrail.
+- No unprompted per-input warnings (grilling round 2); the disclaimer is the guardrail. A
+  Review the user asks for may comment on an input (ADR 0012, amending ADR 0006).
 - Stack is fixed: Vite + React 19 + TypeScript + Redux Toolkit / RTK Query + react-router;
   Tailwind via the Vite plugin with the project's own token set is the Phase 1 styling decision.
   No component library until Phase 2 pages outgrow tokens.
