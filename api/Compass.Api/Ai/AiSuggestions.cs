@@ -49,7 +49,7 @@ public sealed class AiSuggestions(
                 });
         }
 
-        var request = new AiModelRequest(AiRequestKind.Suggestion, found.Response, Horizons.Resolve(body.Horizons));
+        var request = AiModelRequest.For(AiRequestKind.Suggestion, found.Response, Horizons.Resolve(body.Horizons));
         return new AnswerStream(model, request, logger);
     }
 
@@ -116,14 +116,14 @@ public sealed class AiSuggestions(
             }
             catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
             {
-                logger.LogError(failure, "The AI model failed to answer for {Ticker}.", request.Company.Ticker);
+                logger.LogError(failure, "The AI model failed to answer for {Ticker}.", request.Ticker);
                 await WriteAsync(new { type = "failed" });
                 return;
             }
 
             if (AiAnswer.Check(reader.Document, request.Horizons) is not { } answer)
             {
-                logger.LogWarning("The AI model's answer for {Ticker} failed the check and was not passed on.", request.Company.Ticker);
+                logger.LogWarning("The AI model's answer for {Ticker} failed the check and was not passed on.", request.Ticker);
                 await WriteAsync(new { type = "failed" });
                 return;
             }

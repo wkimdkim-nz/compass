@@ -204,8 +204,11 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
 
         var told = Assert.Single(model.Requests);
         Assert.Equal(AiRequestKind.Suggestion, told.Kind);
-        Assert.Equal("AAPL", told.Company.Ticker);
+        Assert.Equal(("AAPL", "Stub Profitable Inc."), (told.Ticker, told.CompanyName));
+        Assert.NotEmpty(told.History);
         var everything = JsonSerializer.Serialize(told);
+        // The seeded guesses are what a Suggestion is there to supply: it is not shown them.
+        Assert.DoesNotContain("growthRate", everything, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(email, everything, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(me.GetProperty("id").GetString()!, everything, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("compass_auth", everything, StringComparison.OrdinalIgnoreCase);

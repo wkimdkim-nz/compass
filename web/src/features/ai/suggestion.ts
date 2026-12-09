@@ -15,7 +15,6 @@ export type ProposedFigure = {
   scenario: ScenarioName;
   guess: Guess;
   value: number;
-  /** On an exit multiple only. */
   multipleKind: ExitMultipleKind | null;
   rationale: string;
   basis: "sourced" | "filedFigures" | "generalKnowledge";
@@ -147,19 +146,19 @@ export function markFor(proposal: ProposalEvent, name: ScenarioName, field: Scen
   return { text: `→ ${proposedText(figure)}${kind}`, spoken: `AI proposes ${proposedText(figure)}${kind}` };
 }
 
-/** Whether accepting would change anything on the page. */
 export const proposalChangesForm = (proposal: ProposalEvent, form: ProjectionForm) =>
   proposal.figures.some((figure) => !sameAsForm(figure, form.scenarios[figure.scenario]));
 
 /**
- * The form with every proposed figure written in, as typing them would. A Scenario with no Horizon
- * takes the one the server decided and told the model.
+ * The form with every proposed figure written in, as typing them would. A Scenario whose Horizon
+ * the request could not send, blank or mistyped, takes the one the server decided and told the
+ * model, so the column holds the Horizon the figures were proposed for.
  */
 export function acceptAll(form: ProjectionForm, proposal: ProposalEvent): ProjectionForm {
   const scenarios = { ...form.scenarios };
   for (const name of SCENARIO_NAMES) {
     const next = { ...scenarios[name] };
-    if (next.horizon.trim() === "") next.horizon = toUi(proposal.horizons[name], SCENARIO_UNITS.horizon);
+    if (horizonOf(next) === null) next.horizon = toUi(proposal.horizons[name], SCENARIO_UNITS.horizon);
     for (const figure of proposal.figures.filter((f) => f.scenario === name)) {
       next[figure.guess] = proposedText(figure);
       if (figure.guess === "exitMultiple" && figure.multipleKind) next.kind = figure.multipleKind;

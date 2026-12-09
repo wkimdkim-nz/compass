@@ -107,6 +107,19 @@ describe("a Suggestion", () => {
     expect(outputs(/return multiple/i)[2]).not.toBe("—");
   });
 
+  it("writes the server's Horizon over one the request could not send, so the column holds the Horizon it was proposed for", async () => {
+    fakeApi.seedUser();
+    const user = await calculatorFor("AAPL");
+
+    await user.clear(field(/bull horizon/i));
+    await user.type(field(/bull horizon/i), "2.5");
+    await user.click(suggest());
+    await user.click(await screen.findByRole("button", { name: "Accept all" }));
+
+    expect(fakeApi.aiRequests()[0].horizons).toEqual({ bear: 5, base: 5, bull: null });
+    expect(field(/bull horizon/i)).toHaveValue("5");
+  });
+
   it("can be edited, saved, and restated to the seeded defaults once accepted, like typed figures", async () => {
     fakeApi.seedUser();
     fakeApi.seedProjection();

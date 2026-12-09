@@ -144,12 +144,8 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
               {FAILED}
             </p>
           )}
-          {state.status === "done" && (
-            <p className="mt-3">
-              {changesForm
-                ? "The Suggestion is pencilled in under your own figures. Nothing changes until you accept."
-                : "Your form holds the Suggestion's figures. It is not saved until you save it."}
-            </p>
+          {state.status === "done" && changesForm && (
+            <p className="mt-3">The Suggestion is pencilled in under your own figures. Nothing changes until you accept.</p>
           )}
           {!busy && (
             <div className="ai-answer-actions">
