@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
+import { AiAsk, type LookupOutcome } from "../ai/AiAsk";
 import { GuideHelp } from "../guide/GuideHelp";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
@@ -33,6 +34,7 @@ type Props = {
   company: Company;
   /** Fresh from the lookup; absent when it could not pre-fill. */
   baseFacts: BaseFactsResponse | undefined;
+  lookup: LookupOutcome;
   /** The lookup's Bear / Base / Bull defaults; empty when it had none to give. */
   seeded: SeededScenario[];
   /** The user's saved projection for this company, as the page loaded it. */
@@ -93,7 +95,7 @@ const TINT_MS = 700;
  * keystroke recomputes each column with the TypeScript calculator; a save shows the .NET
  * calculator's outputs in their place until the next edit.
  */
-export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Props) {
+export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, notice }: Props) {
   const [baseline, setBaseline] = useState(() => buildForm(baseFacts, saved?.scenarios ?? seeded));
   const [form, setForm] = useState(baseline);
   const [restated, setRestated] = useState(false);
@@ -236,6 +238,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
           <span id="assumptions">Assumptions</span>
           <span className="units">Your guesses; the first draft comes from filed history</span>
         </div>
+        <AiAsk ticker={company.ticker} lookup={lookup} />
         <table className="statement-table" aria-labelledby="assumptions">
           <thead>
             <tr>

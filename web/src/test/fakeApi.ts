@@ -52,6 +52,11 @@ type State = {
   projectionDown: boolean;
   /** Outputs every save answers with, in place of computing them. */
   saveOutputs: ProjectionOutputs | null;
+  /** Whether the API has a Claude key. */
+  aiConfigured: boolean;
+  /** Suggest and Review requests the signed-in user has made today. */
+  aiUsed: number;
+  aiAvailabilityDown: boolean;
 };
 
 const freshState = (): State => ({
@@ -71,7 +76,12 @@ const freshState = (): State => ({
   deleteDown: false,
   projectionDown: false,
   saveOutputs: null,
+  aiConfigured: true,
+  aiUsed: 0,
+  aiAvailabilityDown: false,
 });
+
+const AI_DAILY_LIMIT = 10;
 let state = freshState();
 
 const problem = (status: number, title: string, extra: object = {}) =>
@@ -158,6 +168,20 @@ const handlers = [
     const lookup = lookUp(String(params.symbol));
     if ("found" in lookup) return HttpResponse.json(lookup.found);
     return problem(lookup.status, "Lookup failed.", { detail: lookup.reason });
+  }),
+
+  http.get("/api/ai/:ticker/availability", ({ request, params }) => {
+    count(request);
+    if (!state.session) return unauthorized();
+    if (state.aiAvailabilityDown) return problem(503, "Service Unavailable");
+    const now = new Date();
+    return HttpResponse.json({
+      configured: state.aiConfigured,
+      eligible: "found" in lookUp(String(params.ticker)),
+      dailyLimit: AI_DAILY_LIMIT,
+      remaining: Math.max(0, AI_DAILY_LIMIT - state.aiUsed),
+      resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString(),
+    });
   }),
 
   http.get("/api/projections", async ({ request }) => {
@@ -385,6 +409,21 @@ export const fakeApi = {
   /** Every save answers with these outputs, so a test can tell the server's figures from the preview's. */
   answerSavesWith(outputs: ProjectionOutputs) {
     state.saveOutputs = outputs;
+  },
+
+  /** The API has no Claude key: Suggest and Review are off for everyone. */
+  aiNotConfigured() {
+    state.aiConfigured = false;
+  },
+
+  /** The availability read answers 503, as when the database cannot be reached. */
+  failAiAvailability() {
+    state.aiAvailabilityDown = true;
+  },
+
+  /** The signed-in user has already made this many Suggest and Review requests today. */
+  useAiRequests(requests: number) {
+    state.aiUsed = requests;
   },
 
   /** The bodies of every create and replace so far, oldest first. */

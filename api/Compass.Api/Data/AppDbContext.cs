@@ -30,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<Scenario> Scenarios => Set<Scenario>();
 
+    public DbSet<AiUsage> AiUsage => Set<AiUsage>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -65,6 +67,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             scenario.Property(s => s.ExitMultipleKind).IsRequired().HasMaxLength(Scenario.Pe.Length);
             // Bear, Base and Bull once each is what holds a projection to three.
             scenario.HasIndex(s => new { s.ProjectionId, s.Name }).IsUnique();
+        });
+
+        builder.Entity<AiUsage>(usage =>
+        {
+            usage.HasKey(u => new { u.UserId, u.Day });
+            usage.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(u => u.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
