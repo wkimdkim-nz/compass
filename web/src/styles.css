@@ -86,7 +86,8 @@
   .btn:hover {
     @apply brightness-108;
   }
-  .btn:disabled {
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
     @apply cursor-default opacity-60;
   }
   .btn-quiet {
@@ -208,6 +209,14 @@
   }
   .caption .units {
     @apply text-right text-sm font-normal text-ink-2;
+  }
+
+  /* Suggest and Review, under the Assumptions caption: the buttons and the count on one line, a note beneath. */
+  .ai-ask {
+    @apply border-b border-hairline py-3 text-sm;
+  }
+  .ai-ask-row {
+    @apply flex flex-wrap items-center gap-x-4 gap-y-2;
   }
 
   /* Statement tables: every numeral hangs on one right-aligned rule per column. */

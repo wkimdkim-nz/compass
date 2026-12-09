@@ -1,4 +1,5 @@
 using Compass.Api;
+using Compass.Api.Ai;
 using Compass.Api.Auth;
 using Compass.Api.Data;
 using Compass.Api.Health;
@@ -70,6 +71,11 @@ builder.Services.AddEdgarClient();
 builder.Services.AddMarketDataPorts(marketDataProviders);
 builder.Services.AddScoped<TickerLookup>();
 
+// No adapter behind IAiModel yet. Without a key the API still starts, in every environment, and
+// the feature reports itself as not configured (ADR 0012) — unlike the market-data settings above.
+builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.SectionName));
+builder.Services.AddScoped<AiAvailability>();
+
 builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = ctx =>
@@ -105,6 +111,7 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapProjectionEndpoints();
 app.MapTickerEndpoints();
+app.MapAiEndpoints();
 
 app.Run();
 

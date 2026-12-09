@@ -524,9 +524,10 @@ public sealed class CountingQuote : IQuoteSource
         ++Calls == 1 && FailFirst ? throw new HttpRequestException("down") : Task.FromResult(Price);
 }
 
-public sealed class ManualClock : TimeProvider
+/// <param name="start">Now, unless given.</param>
+public sealed class ManualClock(DateTimeOffset? start = null) : TimeProvider
 {
-    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+    private DateTimeOffset _now = start ?? DateTimeOffset.UtcNow;
 
     public override DateTimeOffset GetUtcNow() => _now;
 

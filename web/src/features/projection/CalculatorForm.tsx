@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
+import { AiAsk } from "../ai/AiAsk";
 import { GuideHelp } from "../guide/GuideHelp";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
@@ -236,6 +237,7 @@ export function CalculatorForm({ company, baseFacts, seeded, saved, notice }: Pr
           <span id="assumptions">Assumptions</span>
           <span className="units">Your guesses; the first draft comes from filed history</span>
         </div>
+        <AiAsk ticker={company.ticker} resolved={baseFacts !== undefined} />
         <table className="statement-table" aria-labelledby="assumptions">
           <thead>
             <tr>
