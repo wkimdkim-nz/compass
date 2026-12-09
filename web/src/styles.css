@@ -220,6 +220,29 @@
     position: relative;
     @apply flex flex-wrap items-center gap-x-4 gap-y-2;
   }
+  /* An AI model's answer, below the buttons: the prose as it streams, then Accept all and Dismiss. */
+  .ai-answer {
+    @apply mt-3 border-t border-rule pt-3;
+  }
+  .ai-answer-title {
+    @apply flex flex-wrap items-baseline gap-x-3;
+  }
+  .ai-answer-title b {
+    @apply font-semibold;
+  }
+  .ai-prose {
+    @apply mt-2 max-w-[60ch];
+  }
+  .ai-prose p + p {
+    @apply mt-2;
+  }
+  .ai-answer-actions {
+    @apply flex flex-wrap items-center gap-4;
+  }
+  /* The proposal pencilled in under the user's own figure: the arrow and the AI's figure. */
+  .ai-mark {
+    @apply block text-right text-xs font-medium whitespace-nowrap text-pencil;
+  }
 
   /* Statement tables: every numeral hangs on one right-aligned rule per column. */
   .statement-table {

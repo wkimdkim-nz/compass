@@ -1,6 +1,8 @@
 import { useId } from "react";
+import { Disclaimer } from "../../app/Disclaimer";
 import { GuideHelp } from "../guide/GuideHelp";
 import { useGetAiAvailabilityQuery, type AiAvailability } from "./aiApi";
+import type { Suggestion } from "./suggestion";
 
 /**
  * How the page's own Ticker lookup went. `none` is a Company Compass has no readable filings for, so
@@ -11,7 +13,14 @@ export type LookupOutcome = "found" | "none" | "failed";
 type Props = {
   ticker: string;
   lookup: LookupOutcome;
+  suggestion: Suggestion;
+  onSuggest: () => void;
+  onAcceptAll: () => void;
+  /** Whether accepting the proposal would change anything in the form. */
+  changesForm: boolean;
 };
+
+const FAILED = "The Suggestion could not be completed. Nothing in your form has changed.";
 
 const SENT_LINE =
   "Pressing either sends this Company's filed figures and your Horizons to Anthropic's Claude; a Review also sends your assumptions. Nothing that identifies you is sent.";
@@ -78,13 +87,16 @@ function ask(lookup: LookupOutcome, availability: AiAvailability | undefined, fa
 /**
  * Suggest and Review, under the Assumptions caption (ADR 0012): the buttons, how many requests are
  * left today, and where the figures go. Whether they can run is the API's to say, with no call to
- * the model.
+ * the model. Below them, a Suggestion's prose as it streams, and Accept all and Dismiss; its
+ * figures are pencilled into the table by the form.
  */
-export function AiAsk({ ticker, lookup }: Props) {
+export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, changesForm }: Props) {
   const reasonId = useId();
   // Still asked after a failed lookup: only the server can say whether the feature is set up at all.
   const { currentData, isError } = useGetAiAvailabilityQuery(ticker, { skip: lookup === "none" });
   const { available, reason, count } = ask(lookup, currentData, isError);
+  const { state, busy, dismiss } = suggestion;
+  const pressable = available && !busy;
 
   return (
     <div className="ai-ask">
@@ -95,8 +107,9 @@ export function AiAsk({ ticker, lookup }: Props) {
             key={label}
             type="button"
             className="btn btn-quiet"
-            aria-disabled={!available}
+            aria-disabled={!pressable}
             aria-describedby={reason ? reasonId : undefined}
+            onClick={label === "Suggest" && pressable ? onSuggest : undefined}
           >
             {label}
           </button>
@@ -114,6 +127,44 @@ export function AiAsk({ ticker, lookup }: Props) {
         </p>
       ) : (
         <p className="note mt-2 text-xs">{SENT_LINE}</p>
+      )}
+
+      {state.status !== "idle" && (
+        <section aria-label="AI Suggestion" className="ai-answer">
+          <p className="ai-answer-title">
+            <b>AI Suggestion</b>
+            {busy && <span className="note">writing…</span>}
+          </p>
+          {/* A log, so a screen reader reads each new piece of the prose once as it lands. */}
+          <div role="log" aria-live="polite" aria-busy={busy} className="ai-prose">
+            {state.summary.split(/\n+/).map((paragraph, at) => paragraph.trim() && <p key={at}>{paragraph}</p>)}
+          </div>
+          {state.status === "failed" && (
+            <p role="alert" className="statement-note mt-3">
+              {FAILED}
+            </p>
+          )}
+          {state.status === "done" && (
+            <p className="mt-3">
+              {changesForm
+                ? "The Suggestion is pencilled in under your own figures. Nothing changes until you accept."
+                : "Your form holds the Suggestion's figures. It is not saved until you save it."}
+            </p>
+          )}
+          {!busy && (
+            <div className="ai-answer-actions">
+              {state.status === "done" && changesForm && (
+                <button type="button" className="btn btn-quiet" onClick={onAcceptAll}>
+                  Accept all
+                </button>
+              )}
+              <button type="button" className="link" onClick={dismiss}>
+                {state.status === "done" && !changesForm ? "Close" : "Dismiss"}
+              </button>
+            </div>
+          )}
+          <Disclaimer as="ai" />
+        </section>
       )}
     </div>
   );

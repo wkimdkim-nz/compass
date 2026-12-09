@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
 import { AiAsk, type LookupOutcome } from "../ai/AiAsk";
+import { acceptAll, markFor, proposalChangesForm, useSuggestion } from "../ai/suggestion";
 import { GuideHelp } from "../guide/GuideHelp";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
@@ -111,6 +112,10 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
       setRestated(false);
     },
   });
+
+  const suggestion = useSuggestion(company.ticker);
+  const proposal = suggestion.state.status === "done" ? suggestion.state.proposal : null;
+  const markId = useId();
 
   const navigate = useNavigate();
   const savedOn = saved && printDate(saved.updatedAt, "local");
@@ -238,7 +243,14 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
           <span id="assumptions">Assumptions</span>
           <span className="units">Your guesses; the first draft comes from filed history</span>
         </div>
-        <AiAsk ticker={company.ticker} lookup={lookup} />
+        <AiAsk
+          ticker={company.ticker}
+          lookup={lookup}
+          suggestion={suggestion}
+          onSuggest={() => void suggestion.start(form)}
+          onAcceptAll={() => proposal && edit(acceptAll(form, proposal))}
+          changesForm={proposal !== null && proposalChangesForm(proposal, form)}
+        />
         <table className="statement-table" aria-labelledby="assumptions">
           <thead>
             <tr>
@@ -256,35 +268,46 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
                 <th scope="row" className="label">
                   <GuideHelp id={guide}>{label}</GuideHelp> <small>{small}</small>
                 </th>
-                {SCENARIO_NAMES.map((name) => (
-                  <td key={name} className="num">
-                    <input
-                      className={`fig${form.scenarios[name][field] !== baseline.scenarios[name][field] ? " edited" : ""}`}
-                      value={form.scenarios[name][field]}
-                      onChange={(e) => editScenario(name, { [field]: e.target.value })}
-                      inputMode="decimal"
-                      placeholder={BLANK}
-                      autoComplete="off"
-                      aria-label={`${SCENARIO_TITLE[name]} ${aria}`}
-                    />
-                    {field === "exitMultiple" && (
-                      <span className="basis" role="radiogroup" aria-label={`${SCENARIO_TITLE[name]} exit multiple basis`}>
-                        {KINDS.map(({ kind, label: kindLabel }) => (
-                          <label key={kind}>
-                            <input
-                              type="radio"
-                              name={`basis-${name}`}
-                              checked={form.scenarios[name].kind === kind}
-                              onChange={() => editScenario(name, { kind })}
-                              aria-label={`${SCENARIO_TITLE[name]} exit multiple on ${kindLabel}`}
-                            />
-                            <span>{kindLabel}</span>
-                          </label>
-                        ))}
-                      </span>
-                    )}
-                  </td>
-                ))}
+                {SCENARIO_NAMES.map((name) => {
+                  const mark = proposal && markFor(proposal, name, field, form.scenarios[name]);
+                  const id = `${markId}-${name}-${field}`;
+                  return (
+                    <td key={name} className="num">
+                      <input
+                        className={`fig${form.scenarios[name][field] !== baseline.scenarios[name][field] ? " edited" : ""}`}
+                        value={form.scenarios[name][field]}
+                        onChange={(e) => editScenario(name, { [field]: e.target.value })}
+                        inputMode="decimal"
+                        placeholder={BLANK}
+                        autoComplete="off"
+                        aria-label={`${SCENARIO_TITLE[name]} ${aria}`}
+                        aria-describedby={mark ? id : undefined}
+                      />
+                      {field === "exitMultiple" && (
+                        <span className="basis" role="radiogroup" aria-label={`${SCENARIO_TITLE[name]} exit multiple basis`}>
+                          {KINDS.map(({ kind, label: kindLabel }) => (
+                            <label key={kind}>
+                              <input
+                                type="radio"
+                                name={`basis-${name}`}
+                                checked={form.scenarios[name].kind === kind}
+                                onChange={() => editScenario(name, { kind })}
+                                aria-label={`${SCENARIO_TITLE[name]} exit multiple on ${kindLabel}`}
+                              />
+                              <span>{kindLabel}</span>
+                            </label>
+                          ))}
+                        </span>
+                      )}
+                      {mark && (
+                        <span id={id} className="ai-mark">
+                          <span aria-hidden="true">{mark.text}</span>
+                          <span className="sr-only">{mark.spoken}</span>
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
             <OutputRows columns={{ bear: shown("bear"), base: shown("base"), bull: shown("bull") }} tinted={tinted} withGuideHelp />

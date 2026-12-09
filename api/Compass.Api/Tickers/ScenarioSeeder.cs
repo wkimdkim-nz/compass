@@ -21,7 +21,8 @@ public sealed record SeededScenario(
 /// </summary>
 public static class ScenarioSeeder
 {
-    private const int Horizon = 5;
+    /// <summary>The Horizon every seeded Scenario has, in years.</summary>
+    public const int Horizon = 5;
 
     /// <summary>
     /// Empty when there is nothing sound to seed from: fewer than two years of history, no current

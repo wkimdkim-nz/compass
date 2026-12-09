@@ -74,6 +74,7 @@ builder.Services.AddScoped<TickerLookup>();
 // Unlike the market-data settings above, a missing key stops no environment (ADR 0012).
 builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.SectionName));
 builder.Services.AddScoped<AiAvailability>();
+builder.Services.AddScoped<AiSuggestions>();
 
 builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails(options =>
