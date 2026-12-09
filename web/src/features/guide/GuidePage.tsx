@@ -67,6 +67,7 @@ function EntryRow({ entry, targeted }: { entry: GuideEntry; targeted: boolean })
         <Labelled label="How it works" text={entry.how} />
         <Labelled label="What it does not do" text={entry.limits} />
         <Labelled label="Sanity check" text={entry.sanity} />
+        <Labelled label="Before you accept" text={entry.caveat} />
       </td>
       <td>
         {entry.sources.length > 0 && (

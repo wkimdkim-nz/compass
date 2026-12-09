@@ -74,6 +74,8 @@ describe("the guide", () => {
     ]) {
       expect(entry).toHaveTextContent(rule);
     }
+    expect(entry).toHaveTextContent(/Before you accept: Everything it proposes is an AI model’s proposal/);
+    expect(entry).not.toHaveTextContent(/Sanity check/);
   });
 
   it("links outside sources at their home pages only, each in a new tab", async () => {
