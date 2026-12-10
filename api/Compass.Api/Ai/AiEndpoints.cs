@@ -17,6 +17,14 @@ public static class AiEndpoints
                 CancellationToken cancellationToken) =>
             Results.Ok(await availability.ForAsync(caller.UserId(), ticker, cancellationToken)));
 
+        ai.MapPost("/{ticker}/requests", (
+                string ticker,
+                AiRequestBody body,
+                ClaimsPrincipal caller,
+                AiSuggestions suggestions,
+                CancellationToken cancellationToken) =>
+            suggestions.AskAsync(caller.UserId(), ticker, body, cancellationToken));
+
         return routes;
     }
 }

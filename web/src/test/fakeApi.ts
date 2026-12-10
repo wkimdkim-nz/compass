@@ -2,6 +2,7 @@ import { HttpResponse, http, delay } from "msw";
 import { setupServer } from "msw/node";
 import { calculateProjection, type ProjectionOutputs } from "../projection/calculator";
 import { SCENARIO_NAMES } from "../features/projection/projectionApi";
+import type { AiRequestBody, AiStreamEvent, ProposalEvent } from "../features/ai/suggestion";
 import type {
   Company,
   SaveProjectionRequest,
@@ -57,6 +58,81 @@ type State = {
   /** Suggest and Review requests the signed-in user has made today. */
   aiUsed: number;
   aiAvailabilityDown: boolean;
+  /** Every Suggest and Review body, oldest first. */
+  aiRequests: AiRequestBody[];
+  /** What every request is answered with: a status refusing it, a script, or a stream a test drives. */
+  aiAnswer: { refuse: number } | { events: AiStreamEvent[] } | { held: HeldAnswer };
+};
+
+type HeldAnswer = { send: (event: AiStreamEvent) => void; end: () => void; attach: (controller: ReadableStreamDefaultController) => void };
+
+const encoder = new TextEncoder();
+const line = (event: AiStreamEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
+
+/** A stream a test writes to once the page has asked; what is sent before then waits. */
+const heldAnswer = (): HeldAnswer => {
+  let controller: ReadableStreamDefaultController | null = null;
+  const queued: (AiStreamEvent | "end")[] = [];
+  const flush = () => {
+    if (!controller) return;
+    for (const item of queued.splice(0)) {
+      if (item === "end") controller.close();
+      else controller.enqueue(line(item));
+    }
+  };
+  return {
+    send: (event) => {
+      queued.push(event);
+      flush();
+    },
+    end: () => {
+      queued.push("end");
+      flush();
+    },
+    attach: (attached) => {
+      controller = attached;
+      flush();
+    },
+  };
+};
+
+/**
+ * The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth, 25% margin, P/E 20 and 1%
+ * of buybacks: Bear 2% on P/E 15, Base the same as seeded, Bull 15% on P/E 25.
+ */
+const aiProposal = (horizons: ProposalEvent["horizons"] = { bear: 5, base: 5, bull: 5 }): ProposalEvent => ({
+  type: "proposal",
+  horizons,
+  figures: (
+    [
+      ["bear", 0.02, 15],
+      ["base", 0.08, 20],
+      ["bull", 0.15, 25],
+    ] as const
+  ).flatMap(([scenario, growth, multiple]) =>
+    (
+      [
+        ["growthRate", growth, null],
+        ["futureNetMargin", 0.25, null],
+        ["exitMultiple", multiple, "pe"],
+        ["dilutionRate", -0.01, null],
+      ] as const
+    ).map(([guess, value, multipleKind]) => ({
+      scenario,
+      guess,
+      value,
+      multipleKind,
+      rationale: `Why ${scenario} ${guess} is ${value}.`,
+      basis: "filedFigures" as const,
+      sources: [],
+    })),
+  ),
+});
+
+/** As the API's `Horizons.Resolve`: Base's, else the first present, else 5. */
+const resolveHorizons = (sent: AiRequestBody["horizons"]): ProposalEvent["horizons"] => {
+  const fallback = sent.base ?? sent.bear ?? sent.bull ?? 5;
+  return { bear: sent.bear ?? fallback, base: sent.base ?? fallback, bull: sent.bull ?? fallback };
 };
 
 const freshState = (): State => ({
@@ -79,6 +155,8 @@ const freshState = (): State => ({
   aiConfigured: true,
   aiUsed: 0,
   aiAvailabilityDown: false,
+  aiRequests: [],
+  aiAnswer: { events: [] },
 });
 
 const AI_DAILY_LIMIT = 10;
@@ -182,6 +260,32 @@ const handlers = [
       remaining: Math.max(0, AI_DAILY_LIMIT - state.aiUsed),
       resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString(),
     });
+  }),
+
+  http.post("/api/ai/:ticker/requests", async ({ request, params }) => {
+    count(request);
+    if (!state.session) return unauthorized();
+    const body = (await request.json()) as AiRequestBody;
+    state.aiRequests.push(body);
+    const answer = state.aiAnswer;
+    if ("refuse" in answer) return problem(answer.refuse, "Refused");
+    if (!("found" in lookUp(String(params.ticker)))) return problem(404, "Not Found");
+    state.aiUsed++;
+    const stream = new ReadableStream({
+      start(controller) {
+        if ("held" in answer) return answer.held.attach(controller);
+        const events = answer.events.length
+          ? answer.events
+          : [
+              { type: "summary" as const, text: "Apple's growth has slowed. " },
+              { type: "summary" as const, text: "Services carry the margin." },
+              aiProposal(resolveHorizons(body.horizons)),
+            ];
+        for (const event of events) controller.enqueue(line(event));
+        controller.close();
+      },
+    });
+    return new HttpResponse(stream, { headers: { "Content-Type": "application/x-ndjson" } });
   }),
 
   http.get("/api/projections", async ({ request }) => {
@@ -424,6 +528,30 @@ export const fakeApi = {
   /** The signed-in user has already made this many Suggest and Review requests today. */
   useAiRequests(requests: number) {
     state.aiUsed = requests;
+  },
+
+  /** Every Suggest and Review request is refused before the model with this status. */
+  refuseAi(status: number) {
+    state.aiAnswer = { refuse: status };
+  },
+
+  /** Every Suggest and Review request is answered with these events, and nothing else. */
+  answerAiWith(events: AiStreamEvent[]) {
+    state.aiAnswer = { events };
+  },
+
+  /** The next answer is held open: the test sends its events and ends it. */
+  holdAiAnswer() {
+    const held = heldAnswer();
+    state.aiAnswer = { held };
+    return { send: held.send, end: held.end };
+  },
+
+  aiProposal,
+
+  /** The bodies of every Suggest and Review request, oldest first. */
+  aiRequests() {
+    return state.aiRequests;
   },
 
   /** The bodies of every create and replace so far, oldest first. */
