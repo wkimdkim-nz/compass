@@ -11,16 +11,16 @@ namespace Compass.Api.Ai;
 /// </summary>
 /// <param name="Scenario"><c>bear</c>, <c>base</c> or <c>bull</c>.</param>
 /// <param name="Guess"><c>growthRate</c>, <c>futureNetMargin</c>, <c>exitMultiple</c> or <c>dilutionRate</c>.</param>
-/// <param name="MultipleKind"><c>pe</c> or <c>ps</c> on an exit multiple; null on any other guess.</param>
+/// <param name="MultipleKind"><c>pe</c> or <c>ps</c> on an exit multiple; null, or left out, on any other guess.</param>
 /// <param name="Basis"><c>sourced</c>, <c>filedFigures</c> or <c>generalKnowledge</c>.</param>
 public sealed record ProposedFigure(
     string Scenario,
     string Guess,
     double Value,
-    string? MultipleKind,
     string Rationale,
     string Basis,
-    IReadOnlyList<string> Sources);
+    IReadOnlyList<string> Sources,
+    string? MultipleKind = null);
 
 /// <summary>The model's whole answer: the prose, then the figures as a flat list.</summary>
 public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figures)
@@ -28,9 +28,13 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
     /// <summary>The four guesses a Scenario has a figure for. Never a Base Fact, never the Horizon.</summary>
     public static readonly string[] Guesses = ["growthRate", "futureNetMargin", "exitMultiple", "dilutionRate"];
 
+    // A figure the model leaves a field out of is incomplete, not a zero or a null: without these
+    // a missing value would be read as 0, which the calculator accepts.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
     };
 
     /// <summary>

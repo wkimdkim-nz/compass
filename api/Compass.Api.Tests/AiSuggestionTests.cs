@@ -234,6 +234,9 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
             "with a loss on a P/E multiple",
             ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f is { Scenario: "bull", Guess: "futureNetMargin" } ? f with { Value = -0.1 } : f))
         },
+        { "with a figure's value left out", ScriptedAnswer.Without("value") },
+        { "with a figure's Rationale left out", ScriptedAnswer.Without("rationale") },
+        { "with a figure's Basis given as null", ScriptedAnswer.Without("basis", asNull: true) },
         { "that is not JSON at all", "{\"summary\": \"Apple grows steadily.\", \"figures\": [" },
     };
 
@@ -360,6 +363,20 @@ public static class ScriptedAnswer
     ];
 
     public static string Complete(string summary = "Apple grows steadily.") => With(TwelveFigures(), summary);
+
+    /// <summary>
+    /// All twelve, with one field of the Bear dilution figure left out (or given as null). The
+    /// dilution figure, because a 0 there would be in bounds.
+    /// </summary>
+    public static string Without(string field, bool asNull = false)
+    {
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(Complete())!;
+        var figure = answer["figures"]!.AsArray()
+            .Single(f => (string?)f!["scenario"] == "bear" && (string?)f!["guess"] == "dilutionRate")!.AsObject();
+        if (asNull) figure[field] = null;
+        else figure.Remove(field);
+        return answer.ToJsonString();
+    }
 
     public static string With(IEnumerable<Figure> figures, string summary = "Apple grows steadily.") =>
         JsonSerializer.Serialize(new
