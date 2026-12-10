@@ -135,8 +135,10 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
             <b>AI Suggestion</b>
             {busy && <span className="note">writing…</span>}
           </p>
-          {/* A log, so a screen reader reads each new piece of the prose once as it lands. */}
-          <div role="log" aria-live="polite" aria-busy={busy} className="ai-prose">
+          {/* A log, so a screen reader reads each new piece of the prose once as it lands. Never
+              aria-busy: that would let it hold the prose back until the answer ends; "writing…"
+              above says a request is running. */}
+          <div role="log" aria-live="polite" className="ai-prose">
             {state.summary.split(/\n+/).map((paragraph, at) => paragraph.trim() && <p key={at}>{paragraph}</p>)}
           </div>
           {state.status === "failed" && (

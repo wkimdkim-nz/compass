@@ -37,6 +37,8 @@ describe("a Suggestion", () => {
     held.send({ type: "summary", text: "Apple's growth has slowed. " });
 
     expect(await within(answer()!).findByText(/apple's growth has slowed\./i)).toBeInTheDocument();
+    // Read as it lands: a busy log may be held back by a screen reader until the answer ends.
+    expect(within(answer()!).getByRole("log")).not.toHaveAttribute("aria-busy", "true");
     expect(suggest()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Review" })).toHaveAttribute("aria-disabled", "true");
     expect(field(/bear revenue growth/i)).not.toHaveAccessibleDescription();
