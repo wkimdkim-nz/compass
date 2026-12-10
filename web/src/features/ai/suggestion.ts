@@ -26,6 +26,8 @@ export type ProposalEvent = {
   /** Every Scenario's Horizon, as the server decided and told the model. */
   horizons: Record<ScenarioName, number>;
   figures: ProposedFigure[];
+  /** No figure is sourced: the answer rests on the filed figures and general knowledge alone. */
+  noRecentSources: boolean;
 };
 
 export type AiStreamEvent = { type: "summary"; text: string } | ProposalEvent | { type: "failed" };
