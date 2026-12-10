@@ -120,6 +120,39 @@ describe("a Suggestion", () => {
     expect(field(/bull horizon/i)).toHaveValue("5");
   });
 
+  it("writes the Horizon it was proposed for over one changed while the answer was written, and marks it first", async () => {
+    fakeApi.seedUser();
+    const held = fakeApi.holdAiAnswer();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+    await user.clear(field(/bull horizon/i));
+    await user.type(field(/bull horizon/i), "8");
+    held.send(fakeApi.aiProposal());
+    held.end();
+
+    await waitFor(() => expect(field(/bull horizon/i)).toHaveAccessibleDescription("Proposed for 5 years"));
+    expect(field(/base horizon/i)).not.toHaveAccessibleDescription();
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+
+    expect(fakeApi.aiRequests()[0].horizons).toEqual({ bear: 5, base: 5, bull: 5 });
+    expect(field(/bull horizon/i)).toHaveValue("5");
+  });
+
+  it("offers Accept all when only a Horizon differs from the one the figures were proposed for", async () => {
+    fakeApi.seedUser();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+    await user.click(await screen.findByRole("button", { name: "Accept all" }));
+    await user.clear(field(/bear horizon/i));
+
+    expect(field(/bear horizon/i)).toHaveAccessibleDescription("Proposed for 5 years");
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+    expect(field(/bear horizon/i)).toHaveValue("5");
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
   it("can be edited, saved, and restated to the seeded defaults once accepted, like typed figures", async () => {
     fakeApi.seedUser();
     fakeApi.seedProjection();
@@ -170,6 +203,22 @@ describe("a Suggestion", () => {
     const user = await calculatorFor("AAPL");
 
     await user.click(suggest());
+
+    expect(await screen.findByText("9 of 10 left today")).toBeInTheDocument();
+  });
+
+  it("still takes one from the count when the page is left while the answer is written", async () => {
+    fakeApi.seedUser();
+    fakeApi.seedProjection();
+    const held = fakeApi.holdAiAnswer();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+    held.send({ type: "summary", text: "Apple's growth " });
+    await within(answer()!).findByText(/apple's growth/i);
+    await user.click(screen.getByRole("link", { name: "My projections" }));
+    await screen.findByRole("heading", { level: 1, name: /my projections/i });
+    await user.click(await screen.findByRole("link", { name: "Open AAPL" }));
 
     expect(await screen.findByText("9 of 10 left today")).toBeInTheDocument();
   });

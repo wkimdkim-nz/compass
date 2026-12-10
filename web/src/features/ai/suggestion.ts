@@ -89,6 +89,9 @@ export function useSuggestion(ticker: string) {
             signal: controller.signal,
           }),
         );
+        // The server has counted the request (or refused it) by the time it answers: refresh the
+        // count now, not at the end, so leaving the page mid-answer cannot leave it stale.
+        dispatch(api.util.invalidateTags(["AiUsage"]));
         if (response.ok && response.body) {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
@@ -108,7 +111,6 @@ export function useSuggestion(ticker: string) {
         if (!controller.signal.aborted) setState({ status: "failed", summary });
       } finally {
         running.current = null;
-        if (!controller.signal.aborted) dispatch(api.util.invalidateTags(["AiUsage"]));
       }
     },
     [ticker, dispatch],
@@ -132,14 +134,31 @@ const isGuess = (field: ScenarioField): field is Guess => field !== "horizon";
 /** The proposed figure in the units its field is typed in. */
 const proposedText = (figure: ProposedFigure) => toUi(figure.value, SCENARIO_UNITS[figure.guess]);
 
+const horizonText = (proposal: ProposalEvent, name: ScenarioName) => toUi(proposal.horizons[name], SCENARIO_UNITS.horizon);
+
 /** Whether the proposal is what the field already says, figure and kind, as the field would print it. */
 const sameAsForm = (figure: ProposedFigure, scenario: ScenarioForm) =>
   parseFigure(scenario[figure.guess]) === parseFigure(proposedText(figure)) &&
   (figure.guess !== "exitMultiple" || figure.multipleKind === scenario.kind);
 
-/** The pencil mark under a figure the proposal would change: what to print and what to say. None where it agrees. */
+/**
+ * Whether the column holds the Horizon its figures were proposed for. It may not: the request
+ * could not send it (blank or mistyped), or the user changed it while the answer was written.
+ */
+const sameHorizon = (proposal: ProposalEvent, name: ScenarioName, scenario: ScenarioForm) =>
+  horizonOf(scenario) === proposal.horizons[name];
+
+/**
+ * The pencil mark under a figure the proposal would change: what to print and what to say. None
+ * where it agrees. The Horizon is not the AI's to propose, but Accept all writes back the one the
+ * figures were proposed for, so a column whose Horizon differs is marked too.
+ */
 export function markFor(proposal: ProposalEvent, name: ScenarioName, field: ScenarioField, scenario: ScenarioForm) {
-  if (!isGuess(field)) return null;
+  if (!isGuess(field)) {
+    if (sameHorizon(proposal, name, scenario)) return null;
+    const years = horizonText(proposal, name);
+    return { text: `→ ${years}`, spoken: `Proposed for ${years} years` };
+  }
   const figure = figureFor(proposal, name, field);
   if (!figure || sameAsForm(figure, scenario)) return null;
   const kind = figure.multipleKind === "ps" ? " P/S" : figure.multipleKind === "pe" ? " P/E" : "";
@@ -147,18 +166,18 @@ export function markFor(proposal: ProposalEvent, name: ScenarioName, field: Scen
 }
 
 export const proposalChangesForm = (proposal: ProposalEvent, form: ProjectionForm) =>
+  SCENARIO_NAMES.some((name) => !sameHorizon(proposal, name, form.scenarios[name])) ||
   proposal.figures.some((figure) => !sameAsForm(figure, form.scenarios[figure.scenario]));
 
 /**
- * The form with every proposed figure written in, as typing them would. A Scenario whose Horizon
- * the request could not send, blank or mistyped, takes the one the server decided and told the
- * model, so the column holds the Horizon the figures were proposed for.
+ * The form with every proposed figure written in, as typing them would, and every column's
+ * Horizon set to the one the server decided and told the model: the figures were proposed for
+ * that Horizon, whatever the column says now.
  */
 export function acceptAll(form: ProjectionForm, proposal: ProposalEvent): ProjectionForm {
   const scenarios = { ...form.scenarios };
   for (const name of SCENARIO_NAMES) {
-    const next = { ...scenarios[name] };
-    if (horizonOf(next) === null) next.horizon = toUi(proposal.horizons[name], SCENARIO_UNITS.horizon);
+    const next = { ...scenarios[name], horizon: horizonText(proposal, name) };
     for (const figure of proposal.figures.filter((f) => f.scenario === name)) {
       next[figure.guess] = proposedText(figure);
       if (figure.guess === "exitMultiple" && figure.multipleKind) next.kind = figure.multipleKind;
