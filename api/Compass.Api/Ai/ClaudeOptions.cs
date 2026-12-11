@@ -29,6 +29,13 @@ public sealed class ClaudeOptions
     public int MaxSearches { get; set; }
 
     /// <summary>
+    /// The longest the answer stream may go without a byte before the API sends one of its own.
+    /// Well inside CloudFront's 30-second origin timeout, which the model's own silences, of up to
+    /// 18 seconds, come too near (ADR 0012).
+    /// </summary>
+    public int KeepAliveSeconds { get; set; }
+
+    /// <summary>
     /// The allow-list: the only sites a source link may point to, path included. Reuters and AP
     /// are never on it: both block Anthropic's crawler, and the Claude API refuses a request that
     /// names either (ADR 0012).

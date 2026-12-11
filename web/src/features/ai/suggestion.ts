@@ -38,7 +38,18 @@ export type ProposalEvent = {
   noRecentSources: boolean;
 };
 
-export type AiStreamEvent = { type: "summary"; text: string } | ProposalEvent | { type: "failed" };
+/** Where a request is while nothing readable has arrived: the model reads, searches, then writes. */
+export type Step = "filedFigures" | "searching" | "readingResults" | "writing";
+
+export type AiStreamEvent =
+  | { type: "step"; step: Step }
+  | { type: "keepAlive" }
+  | { type: "summary"; text: string }
+  | ProposalEvent
+  | { type: "failed"; reason: "declined" | "error" };
+
+/** Why a request ended with no proposal, each told plainly. */
+export type Failure = "error" | "declined" | "unavailable" | { resetsAt: string };
 
 export type AiRequestBody = { kind: "suggestion"; horizons: Record<ScenarioName, number | null> };
 
@@ -70,9 +81,9 @@ export type Answered = {
 
 export type SuggestionState =
   | { status: "idle" }
-  | { status: "streaming"; summary: string }
+  | { status: "streaming"; summary: string; step: Step | null }
   | Answered
-  | { status: "failed"; summary: string };
+  | { status: "failed"; summary: string; failure: Failure };
 
 const NOTHING_TAKEN: Taken = { accepted: new Set(), edited: new Set(), added: new Set(), open: null };
 
@@ -107,18 +118,25 @@ export function useSuggestion(ticker: string) {
       if (running.current) return;
       const controller = new AbortController();
       running.current = controller;
-      setState({ status: "streaming", summary: "" });
+      setState({ status: "streaming", summary: "", step: null });
       let summary = "";
       let ended: SuggestionState | null = null;
+      const failed = (failure: Failure = "error"): SuggestionState => ({
+        status: "failed",
+        summary,
+        failure,
+      });
 
       const take = (event: AiStreamEvent) => {
-        if (event.type === "summary") {
+        if (event.type === "step") {
+          setState({ status: "streaming", summary, step: event.step });
+        } else if (event.type === "summary") {
           summary += event.text;
-          setState({ status: "streaming", summary });
+          setState({ status: "streaming", summary, step: null });
         } else if (event.type === "proposal") {
           ended = { status: "done", summary, proposal: event, asked: body.horizons, taken: NOTHING_TAKEN };
-        } else {
-          ended = { status: "failed", summary };
+        } else if (event.type === "failed") {
+          ended = failed(event.reason);
         }
       };
 
@@ -136,7 +154,11 @@ export function useSuggestion(ticker: string) {
         // The server has counted the request (or refused it) by the time it answers: refresh the
         // count now, not at the end, so leaving the page mid-answer cannot leave it stale.
         dispatch(api.util.invalidateTags(["AiUsage"]));
-        if (response.ok && response.body) {
+        if (!response.ok) {
+          setState(failed(await refusal(response)));
+          return;
+        }
+        if (response.body) {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let pending = "";
@@ -149,10 +171,11 @@ export function useSuggestion(ticker: string) {
             if (done) break;
           }
         }
-        // A stream that ends with no terminal event is as incomplete as one that says it failed.
-        setState(ended ?? { status: "failed", summary });
+        // A stream that ends with no terminal event has failed as surely as one that says so.
+        setState(ended ?? failed());
       } catch {
-        if (!controller.signal.aborted) setState({ status: "failed", summary });
+        // Aborted only when the page is left or the answer dismissed: nobody is waiting for it.
+        if (!controller.signal.aborted) setState(failed());
       } finally {
         running.current = null;
       }
@@ -197,6 +220,14 @@ export function useSuggestion(ticker: string) {
 }
 
 export type Suggestion = ReturnType<typeof useSuggestion>;
+
+/** Why the server refused a request before the model: 503 and 429 each have their own message. */
+async function refusal(response: Response): Promise<Failure> {
+  if (response.status === 503) return "unavailable";
+  if (response.status !== 429) return "error";
+  const problem = (await response.json().catch(() => null)) as { resetsAt?: unknown } | null;
+  return typeof problem?.resetsAt === "string" ? { resetsAt: problem.resetsAt } : "error";
+}
 
 export const figureFor = (proposal: ProposalEvent, key: FigureKey) =>
   proposal.figures.find((figure) => keyOf(figure.scenario, figure.guess) === key);

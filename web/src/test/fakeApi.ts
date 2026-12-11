@@ -60,8 +60,13 @@ type State = {
   aiAvailabilityDown: boolean;
   /** Every Suggest and Review body, oldest first. */
   aiRequests: AiRequestBody[];
-  /** What every request is answered with: a status refusing it, a script, or a stream a test drives. */
-  aiAnswer: { refuse: number } | { events: AiStreamEvent[] } | { held: HeldAnswer };
+  /**
+   * What every request is answered with: a status refusing it, no answer at all (the network
+   * failed), a script, or a stream a test drives.
+   */
+  aiAnswer: { refuse: number } | { unreachable: true } | { events: AiStreamEvent[] } | { held: HeldAnswer };
+  /** Suggest and Review requests the page cancelled while they were answered. */
+  aiAborted: number;
 };
 
 type HeldAnswer = { send: (event: AiStreamEvent) => void; end: () => void; attach: (controller: ReadableStreamDefaultController) => void };
@@ -174,9 +179,11 @@ const freshState = (): State => ({
   aiAvailabilityDown: false,
   aiRequests: [],
   aiAnswer: { events: [] },
+  aiAborted: 0,
 });
 
 const AI_DAILY_LIMIT = 10;
+const AI_RESETS_AT = "2026-12-12T00:00:00.000Z";
 let state = freshState();
 
 const problem = (status: number, title: string, extra: object = {}) =>
@@ -285,9 +292,15 @@ const handlers = [
     const body = (await request.json()) as AiRequestBody;
     state.aiRequests.push(body);
     const answer = state.aiAnswer;
-    if ("refuse" in answer) return problem(answer.refuse, "Refused");
+    if ("unreachable" in answer) return HttpResponse.error();
+    if ("refuse" in answer) {
+      return answer.refuse === 429
+        ? problem(429, "Too Many Requests", { resetsAt: AI_RESETS_AT })
+        : problem(answer.refuse, "Refused");
+    }
     if (!("found" in lookUp(String(params.ticker)))) return problem(404, "Not Found");
     state.aiUsed++;
+    request.signal.addEventListener("abort", () => state.aiAborted++);
     const stream = new ReadableStream({
       start(controller) {
         if ("held" in answer) return answer.held.attach(controller);
@@ -550,6 +563,19 @@ export const fakeApi = {
   /** Every Suggest and Review request is refused before the model with this status. */
   refuseAi(status: number) {
     state.aiAnswer = { refuse: status };
+  },
+
+  /** Every Suggest and Review request fails before any answer arrives, as when the network is down. */
+  failAiNetwork() {
+    state.aiAnswer = { unreachable: true };
+  },
+
+  /** When a refused request's day of requests resets: the 429 says so. */
+  aiResetsAt: AI_RESETS_AT,
+
+  /** How many Suggest and Review requests the page has cancelled mid-answer. */
+  aiAborted() {
+    return state.aiAborted;
   },
 
   /** Every Suggest and Review request is answered with these events, and nothing else. */

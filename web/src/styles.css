@@ -233,6 +233,10 @@
   .ai-prose {
     @apply mt-2 max-w-[60ch];
   }
+  /* Over prose whose answer failed partway: still there to read, and plainly not a proposal. */
+  .ai-incomplete {
+    @apply mt-2 text-xs font-semibold tracking-wide text-ink-2 uppercase;
+  }
   .ai-prose p + p {
     @apply mt-2;
   }

@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Disclaimer } from "../../app/Disclaimer";
 import { GuideHelp } from "../guide/GuideHelp";
 import { useGetAiAvailabilityQuery, type AiAvailability } from "./aiApi";
-import type { Suggestion } from "./suggestion";
+import type { Failure, Step, Suggestion } from "./suggestion";
 
 /**
  * How the page's own Ticker lookup went. `none` is a Company Compass has no readable filings for, so
@@ -20,7 +20,30 @@ type Props = {
   changesForm: boolean;
 };
 
-const FAILED = "The Suggestion could not be completed. Nothing in your form has changed.";
+/** The steps, in Compass's words: nothing of what the model searched for or read is shown. */
+const STEP: Record<Step, string> = {
+  filedFigures: "Reading the company's filed figures…",
+  searching: "Searching filings, results and call transcripts…",
+  readingResults: "Reading what the search found…",
+  writing: "Writing the answer…",
+};
+
+const UNCHANGED = "Nothing in your form has changed.";
+
+/** The plain message for a failure. An `error` after some prose arrived is an answer cut short. */
+function failureText(failure: Failure, partway: boolean) {
+  if (typeof failure === "object") {
+    return `You have used today's requests. They reset at midnight UTC, ${clockTime(failure.resetsAt)} your time. ${UNCHANGED}`;
+  }
+  const what = {
+    error: partway
+      ? "The answer stopped partway, so it is incomplete and cannot be accepted."
+      : "The Suggestion could not be completed.",
+    declined: "The AI model declined to answer this request.",
+    unavailable: "Suggest and Review are unavailable right now. Try again later.",
+  }[failure];
+  return `${what} ${UNCHANGED}`;
+}
 
 const NO_RECENT_SOURCES =
   "No recent sources were found, so this answer rests on the filed figures and the model's general knowledge, which may be out of date.";
@@ -95,11 +118,14 @@ function ask(lookup: LookupOutcome, availability: AiAvailability | undefined, fa
  */
 export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, changesForm }: Props) {
   const reasonId = useId();
+  const incompleteId = useId();
   // Still asked after a failed lookup: only the server can say whether the feature is set up at all.
   const { currentData, isError } = useGetAiAvailabilityQuery(ticker, { skip: lookup === "none" });
   const { available, reason, count } = ask(lookup, currentData, isError);
   const { state, busy, dismiss } = suggestion;
   const pressable = available && !busy;
+  // Prose that arrived before the answer failed: kept to read, never to act on.
+  const incomplete = state.status === "failed" && state.summary.trim() !== "";
 
   return (
     <div className="ai-ask">
@@ -136,17 +162,29 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
         <section aria-label="AI Suggestion" className="ai-answer">
           <p className="ai-answer-title">
             <b>AI Suggestion</b>
-            {busy && <span className="note">writing…</span>}
+            {busy && <span className="note">working…</span>}
           </p>
+          {/* Kept in place while the request runs, so each step that replaces the last is read once. */}
+          {busy && (
+            <p role="status" className="note">
+              {state.status === "streaming" && !state.summary && state.step ? STEP[state.step] : ""}
+            </p>
+          )}
+          {busy && !state.summary && <p className="note text-xs">An answer usually takes about 40 seconds.</p>}
+          {incomplete && (
+            <p id={incompleteId} className="ai-incomplete">
+              Incomplete
+            </p>
+          )}
           {/* A log, so a screen reader reads each new piece of the prose once as it lands. Never
-              aria-busy: that would let it hold the prose back until the answer ends; "writing…"
+              aria-busy: that would let it hold the prose back until the answer ends; "working…"
               above says a request is running. */}
-          <div role="log" aria-live="polite" className="ai-prose">
+          <div role="log" aria-live="polite" aria-describedby={incomplete ? incompleteId : undefined} className="ai-prose">
             {state.summary.split(/\n+/).map((paragraph, at) => paragraph.trim() && <p key={at}>{paragraph}</p>)}
           </div>
           {state.status === "failed" && (
             <p role="alert" className="statement-note mt-3">
-              {FAILED}
+              {failureText(state.failure, incomplete)}
             </p>
           )}
           {state.status === "done" && state.proposal.noRecentSources && (

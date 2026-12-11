@@ -50,7 +50,9 @@ public sealed class AiSuggestions(
         }
 
         var request = AiModelRequest.For(AiRequestKind.Suggestion, found.Response, Horizons.Resolve(body.Horizons));
-        return new AnswerStream(model, request, new AllowedSources(options.Value.Sources), logger);
+        // Never under a second: at zero the stream would do nothing but send keep-alives.
+        var keepAlive = TimeSpan.FromSeconds(Math.Max(1, options.Value.KeepAliveSeconds));
+        return new AnswerStream(model, request, new AllowedSources(options.Value.Sources), clock, keepAlive, logger);
     }
 
     private static Dictionary<string, string[]> Validate(AiRequestBody body)
@@ -88,11 +90,19 @@ public sealed class AiSuggestions(
     }
 
     /// <summary>
-    /// The answer as a stream of JSON lines: the summary in pieces as it is written, then one
-    /// terminal event, the proposal or a failure. Once the stream has begun its status is sent, so
-    /// a failure can only be told this way.
+    /// The answer as a stream of JSON lines: the steps the request is in, the summary in pieces as
+    /// it is written, then one terminal event, the proposal or a failure, which says whether the
+    /// model declined or something went wrong. Once the stream has begun its status is sent, so a
+    /// failure can only be told this way. Between them, a keep-alive whenever the stream has been
+    /// quiet for the interval: the model can think for longer than CloudFront waits for a byte.
     /// </summary>
-    private sealed class AnswerStream(IAiModel model, AiModelRequest request, AllowedSources allowed, ILogger logger) : IResult
+    private sealed class AnswerStream(
+        IAiModel model,
+        AiModelRequest request,
+        AllowedSources allowed,
+        TimeProvider clock,
+        TimeSpan keepAlive,
+        ILogger logger) : IResult
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -105,16 +115,30 @@ public sealed class AiSuggestions(
             var reader = new SummaryReader();
             var streamed = false;
             var searched = new HashSet<string>(StringComparer.Ordinal);
+            string? step = null;
+            var lastWrite = clock.GetUtcNow();
+            var answer = model.AnswerAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            Task<bool>? next = null;
             try
             {
-                await foreach (var modelEvent in model.AnswerAsync(request, cancellationToken))
+                await StepAsync("filedFigures");
+                while (await NextAsync())
                 {
-                    switch (modelEvent)
+                    switch (answer.Current)
                     {
+                        case AiModelEvent.Declined:
+                            logger.LogWarning("The AI model declined to answer for {Ticker}.", request.Ticker);
+                            await FailAsync("declined");
+                            return;
+                        case AiModelEvent.Searching:
+                            await StepAsync("searching");
+                            break;
                         case AiModelEvent.Searched search:
                             searched.UnionWith(search.Urls);
+                            await StepAsync("readingResults");
                             break;
                         case AiModelEvent.Text { Piece: var piece }:
+                            await StepAsync("writing");
                             var text = reader.Read(piece);
                             if (text.Length == 0) break;
                             await WriteAsync(new { type = "summary", text });
@@ -126,28 +150,80 @@ public sealed class AiSuggestions(
             catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogError(failure, "The AI model failed to answer for {Ticker}.", request.Ticker);
-                await WriteAsync(new { type = "failed" });
+                await FailAsync("error");
                 return;
             }
+            finally
+            {
+                await CloseAsync();
+            }
 
-            if (AiAnswer.Check(reader.Document, request.Horizons, allowed, searched) is not { } answer)
+            if (AiAnswer.Check(reader.Document, request.Horizons, allowed, searched) is not { } checkedAnswer)
             {
                 logger.LogWarning("The AI model's answer for {Ticker} failed the check and was not passed on.", request.Ticker);
-                await WriteAsync(new { type = "failed" });
+                await FailAsync("error");
                 return;
             }
 
-            if (!streamed && answer.Summary.Length > 0) await WriteAsync(new { type = "summary", text = answer.Summary });
+            if (!streamed && checkedAnswer.Summary.Length > 0) await WriteAsync(new { type = "summary", text = checkedAnswer.Summary });
             await WriteAsync(new
             {
                 type = "proposal",
                 horizons = request.Horizons,
-                figures = answer.Figures,
-                noRecentSources = answer.NoRecentSources,
+                figures = checkedAnswer.Figures,
+                noRecentSources = checkedAnswer.NoRecentSources,
             });
+
+            // The model's next event, with a keep-alive written each time the stream has been
+            // quiet for the interval while it is awaited.
+            async Task<bool> NextAsync()
+            {
+                next = answer.MoveNextAsync().AsTask();
+                while (true)
+                {
+                    var quiet = keepAlive - (clock.GetUtcNow() - lastWrite);
+                    if (quiet <= TimeSpan.Zero)
+                    {
+                        await WriteAsync(new { type = "keepAlive" });
+                        continue;
+                    }
+                    using var tick = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    var first = await Task.WhenAny(next, Task.Delay(quiet, clock, tick.Token));
+                    await tick.CancelAsync();
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (first == next) return await next;
+                }
+            }
+
+            // An enumerator cannot be disposed while it is still being moved on, as it may be when
+            // the user leaves: the port was handed the same token, so it ends soon after.
+            async Task CloseAsync()
+            {
+                try
+                {
+                    if (next is not null) await next;
+                }
+                catch (Exception)
+                {
+                    // Reported where it was first awaited, or the user left and nobody is reading.
+                }
+                await answer.DisposeAsync();
+            }
+
+            Task FailAsync(string reason) => WriteAsync(new { type = "failed", reason });
+
+            // Each step replaces the last on the page, so one is sent only when it changes, and
+            // none once the prose has begun.
+            async Task StepAsync(string now)
+            {
+                if (step == now || streamed) return;
+                step = now;
+                await WriteAsync(new { type = "step", step });
+            }
 
             async Task WriteAsync(object streamEvent)
             {
+                lastWrite = clock.GetUtcNow();
                 await http.Response.WriteAsync(JsonSerializer.Serialize(streamEvent, Json) + "\n", cancellationToken);
                 await http.Response.Body.FlushAsync(cancellationToken);
             }

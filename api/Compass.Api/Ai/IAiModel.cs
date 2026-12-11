@@ -37,6 +37,15 @@ public abstract record AiModelEvent
     /// <summary>The next piece of the answer: the text of one JSON document, piece by piece.</summary>
     public sealed record Text(string Piece) : AiModelEvent;
 
+    /// <summary>
+    /// The model declined to answer (a <c>refusal</c> stop reason). Nothing follows it; what was
+    /// written before it is not an answer.
+    /// </summary>
+    public sealed record Declined : AiModelEvent;
+
+    /// <summary>A web search has begun. What it searches for is not passed on.</summary>
+    public sealed record Searching : AiModelEvent;
+
     /// <summary>The URLs a web search returned. A source link in the answer must be one of them.</summary>
     public sealed record Searched(IReadOnlyList<string> Urls) : AiModelEvent;
 }
