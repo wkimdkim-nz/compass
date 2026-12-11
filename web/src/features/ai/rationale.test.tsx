@@ -176,6 +176,21 @@ describe("the marks after Accept", () => {
   });
 });
 
+describe("Accept all", () => {
+  it("keeps a figure the user typed over after the answer arrived, and takes every other", async () => {
+    fakeApi.seedUser();
+    const user = await suggested();
+
+    await user.clear(field(/bull revenue growth/i));
+    await user.type(field(/bull revenue growth/i), "14");
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+
+    expect(field(/bull revenue growth/i)).toHaveValue("14");
+    expect(field(/bull exit multiple/i)).toHaveValue("25");
+    expect(field(/bear revenue growth/i)).toHaveValue("2");
+  });
+});
+
 describe("a proposed net margin on a price-to-sales Scenario", () => {
   it("is marked as not used while that Scenario is on P/S, and only then", async () => {
     fakeApi.seedUser();

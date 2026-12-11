@@ -135,6 +135,8 @@ longer than CloudFront's 30 seconds to first byte.
 >   tick that still opens the Rationale and its sources, so the rows stay in line and the reasons
 >   stay readable. The marks go when the proposal is dismissed, and for one figure when the user
 >   edits it. They are page state: nothing is saved, and "no marker" under *What is kept* stands.
+>   Accept, for one Scenario or all, takes only the figures still marked: a figure the user typed
+>   over after the answer arrived keeps the user's value (owner, 2026-12-11, #131).
 > - **While it searches.** Nothing readable arrives for 16 to 25 seconds. The page shows named
 >   steps where the prose will appear (reading the filed figures, searching for recent earnings,
 >   reading what it found), each replacing the last and announced once to a screen reader, with
