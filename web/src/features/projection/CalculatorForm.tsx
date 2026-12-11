@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
 import { AiAsk, type LookupOutcome } from "../ai/AiAsk";
-import { acceptAll, markFor, proposalChangesForm, useSuggestion } from "../ai/suggestion";
+import { RationaleRow } from "../ai/RationaleRow";
+import { accept, isGuess, markFor, openIn, offerFor, proposalChangesForm, useSuggestion, type Offer } from "../ai/suggestion";
 import { GuideHelp } from "../guide/GuideHelp";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
@@ -83,6 +84,10 @@ const ASSUMPTION_ROWS: { field: ScenarioField; guide: string; label: string; sma
   { field: "dilutionRate", guide: "share-dilution", label: "Share dilution", small: "% per year; buybacks in parentheses", aria: "share dilution, percent per year" },
 ];
 
+const OFFER_TEXT: Record<Offer, string> = { add: "Add", accept: "Accept", accepted: "Accepted", none: "No change" };
+
+const takes = (offer: Offer) => offer === "add" || offer === "accept";
+
 const KINDS: { kind: ExitMultipleKind; label: string }[] = [
   { kind: "pe", label: "P/E" },
   { kind: "ps", label: "P/S" },
@@ -114,7 +119,7 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
   });
 
   const suggestion = useSuggestion(company.ticker);
-  const proposal = suggestion.state.status === "done" ? suggestion.state.proposal : null;
+  const answered = suggestion.state.status === "done" ? suggestion.state : null;
   const markId = useId();
 
   const navigate = useNavigate();
@@ -135,8 +140,15 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
     setTinted(true);
   };
   const editFact = (field: keyof BaseFactsForm, text: string) => edit({ ...form, facts: { ...form.facts, [field]: text } });
-  const editScenario = (name: ScenarioName, change: Partial<ProjectionForm["scenarios"][ScenarioName]>) =>
-    edit({ ...form, scenarios: { ...form.scenarios, [name]: { ...form.scenarios[name], ...change } } });
+  const editScenario = (name: ScenarioName, field: ScenarioField | "kind", text: string) => {
+    suggestion.edited(name, field);
+    edit({ ...form, scenarios: { ...form.scenarios, [name]: { ...form.scenarios[name], [field]: text } } });
+  };
+  const acceptScenarios = (names: readonly ScenarioName[]) => {
+    if (!answered) return;
+    suggestion.accepted(form, names);
+    edit(accept(form, answered, names));
+  };
 
   const restate = () => {
     const defaults = buildForm(baseFacts, seeded);
@@ -248,8 +260,8 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
           lookup={lookup}
           suggestion={suggestion}
           onSuggest={() => void suggestion.start(form)}
-          onAcceptAll={() => proposal && edit(acceptAll(form, proposal))}
-          changesForm={proposal !== null && proposalChangesForm(proposal, form)}
+          onAcceptAll={() => acceptScenarios(SCENARIO_NAMES)}
+          changesForm={answered !== null && proposalChangesForm(answered, form)}
         />
         <table className="statement-table" aria-labelledby="assumptions">
           <thead>
@@ -263,53 +275,116 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
             </tr>
           </thead>
           <tbody>
-            {ASSUMPTION_ROWS.map(({ field, guide, label, small, aria }) => (
-              <tr key={field}>
+            {ASSUMPTION_ROWS.map(({ field, guide, label, small, aria }) => {
+              const open = answered?.taken.open;
+              const opened = answered && isGuess(field) ? openIn(answered, field) : null;
+              return (
+                <Fragment key={field}>
+                  <tr>
+                    <th scope="row" className="label">
+                      <GuideHelp id={guide}>{label}</GuideHelp> <small>{small}</small>
+                    </th>
+                    {SCENARIO_NAMES.map((name) => {
+                      const mark = answered && markFor(answered, name, field, form.scenarios[name]);
+                      const id = `${markId}-${name}-${field}`;
+                      return (
+                        <td key={name} className="num">
+                          <input
+                            className={`fig${form.scenarios[name][field] !== baseline.scenarios[name][field] ? " edited" : ""}`}
+                            value={form.scenarios[name][field]}
+                            onChange={(e) => editScenario(name, field, e.target.value)}
+                            inputMode="decimal"
+                            placeholder={BLANK}
+                            autoComplete="off"
+                            aria-label={`${SCENARIO_TITLE[name]} ${aria}`}
+                            aria-describedby={mark ? id : undefined}
+                          />
+                          {field === "exitMultiple" && (
+                            <span className="basis" role="radiogroup" aria-label={`${SCENARIO_TITLE[name]} exit multiple basis`}>
+                              {KINDS.map(({ kind, label: kindLabel }) => (
+                                <label key={kind}>
+                                  <input
+                                    type="radio"
+                                    name={`basis-${name}`}
+                                    checked={form.scenarios[name].kind === kind}
+                                    onChange={() => editScenario(name, "kind", kind)}
+                                    aria-label={`${SCENARIO_TITLE[name]} exit multiple on ${kindLabel}`}
+                                  />
+                                  <span>{kindLabel}</span>
+                                </label>
+                              ))}
+                            </span>
+                          )}
+                          {mark &&
+                            (mark.figure ? (
+                              <button
+                                id={id}
+                                type="button"
+                                className={`ai-mark${mark.quiet ? " quiet" : ""}${open === mark.figure ? " open" : ""}`}
+                                aria-expanded={open === mark.figure}
+                                aria-controls={open === mark.figure ? `${markId}-rationale` : undefined}
+                                onClick={() => suggestion.toggle(mark.figure!)}
+                              >
+                                <span aria-hidden="true">{mark.text}</span>
+                                {mark.notUsed && (
+                                  <span aria-hidden="true" className="ai-mark-note">
+                                    not used
+                                  </span>
+                                )}
+                                <span className="sr-only">{mark.spoken}</span>
+                              </button>
+                            ) : (
+                              <span id={id} className={`ai-mark${mark.quiet ? " quiet" : ""}`}>
+                                <span aria-hidden="true">{mark.text}</span>
+                                <span className="sr-only">{mark.spoken}</span>
+                              </span>
+                            ))}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  {opened && (
+                    <RationaleRow
+                      id={`${markId}-rationale`}
+                      name={`${SCENARIO_TITLE[opened.name]} ${label.toLowerCase()}`}
+                      figure={opened.figure}
+                      yours={form.scenarios[opened.name][field]}
+                      notUsed={field === "futureNetMargin" && form.scenarios[opened.name].kind === "ps"}
+                      columns={SCENARIO_NAMES.length + 1}
+                      onClose={() => {
+                        suggestion.toggle(opened.key);
+                        // Back to the mark that opened it, as a disclosure returns focus.
+                        document.getElementById(`${markId}-${opened.name}-${field}`)?.focus();
+                      }}
+                    />
+                  )}
+                </Fragment>
+              );
+            })}
+            {answered && (
+              <tr className="ai-accept-row">
                 <th scope="row" className="label">
-                  <GuideHelp id={guide}>{label}</GuideHelp> <small>{small}</small>
+                  AI Suggestion <small>take a column</small>
                 </th>
                 {SCENARIO_NAMES.map((name) => {
-                  const mark = proposal && markFor(proposal, name, field, form.scenarios[name]);
-                  const id = `${markId}-${name}-${field}`;
+                  const offer = offerFor(answered, name, form.scenarios[name]);
                   return (
                     <td key={name} className="num">
-                      <input
-                        className={`fig${form.scenarios[name][field] !== baseline.scenarios[name][field] ? " edited" : ""}`}
-                        value={form.scenarios[name][field]}
-                        onChange={(e) => editScenario(name, { [field]: e.target.value })}
-                        inputMode="decimal"
-                        placeholder={BLANK}
-                        autoComplete="off"
-                        aria-label={`${SCENARIO_TITLE[name]} ${aria}`}
-                        aria-describedby={mark ? id : undefined}
-                      />
-                      {field === "exitMultiple" && (
-                        <span className="basis" role="radiogroup" aria-label={`${SCENARIO_TITLE[name]} exit multiple basis`}>
-                          {KINDS.map(({ kind, label: kindLabel }) => (
-                            <label key={kind}>
-                              <input
-                                type="radio"
-                                name={`basis-${name}`}
-                                checked={form.scenarios[name].kind === kind}
-                                onChange={() => editScenario(name, { kind })}
-                                aria-label={`${SCENARIO_TITLE[name]} exit multiple on ${kindLabel}`}
-                              />
-                              <span>{kindLabel}</span>
-                            </label>
-                          ))}
-                        </span>
-                      )}
-                      {mark && (
-                        <span id={id} className="ai-mark">
-                          <span aria-hidden="true">{mark.text}</span>
-                          <span className="sr-only">{mark.spoken}</span>
-                        </span>
-                      )}
+                      {/* A button whatever it says: one pressed keeps the focus as it turns to "Accepted". */}
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={takes(offer) ? `${OFFER_TEXT[offer]} the AI's ${SCENARIO_TITLE[name]}` : `${SCENARIO_TITLE[name]}: ${OFFER_TEXT[offer]}`}
+                        aria-disabled={!takes(offer)}
+                        onClick={takes(offer) ? () => acceptScenarios([name]) : undefined}
+                      >
+                        {OFFER_TEXT[offer]}
+                      </button>
                     </td>
                   );
                 })}
               </tr>
-            ))}
+            )}
             <OutputRows columns={{ bear: shown("bear"), base: shown("base"), bull: shown("bull") }} tinted={tinted} withGuideHelp />
           </tbody>
         </table>

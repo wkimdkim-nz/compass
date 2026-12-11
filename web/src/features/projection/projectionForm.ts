@@ -118,7 +118,7 @@ export function preview(form: ProjectionForm): Record<ScenarioName, ProjectionRe
 }
 
 /** A column nobody has typed in. It is left out of a save; the P/E or P/S choice alone is not typing. */
-const untouched = ({ kind: _kind, ...fields }: ScenarioForm) => Object.values(fields).every((text) => text.trim() === "");
+export const untouched = ({ kind: _kind, ...fields }: ScenarioForm) => Object.values(fields).every((text) => text.trim() === "");
 
 export type SaveDraft =
   | { ready: true; request: SaveProjectionRequest }

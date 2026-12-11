@@ -6,7 +6,7 @@ import { renderApp } from "../../test/renderApp";
 
 // A Suggestion on the calculator (ADR 0012), layout variant A: the prose streams in under the
 // buttons, and the proposal is pencilled in under the user's own figures, changing nothing until
-// Accept all. The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth on P/E 20:
+// it is accepted. Reading it figure by figure and Accept per column are in rationale.test.tsx. The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth on P/E 20:
 // Bear 2% on P/E 15, Base the same as seeded, Bull 15% on P/E 25.
 
 const field = (name: RegExp | string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
@@ -55,8 +55,8 @@ describe("a Suggestion", () => {
     expect(field(/bull revenue growth/i)).toHaveAccessibleDescription("AI proposes 15");
     expect(field(/bull exit multiple/i)).toHaveAccessibleDescription("AI proposes 25 P/E");
     expect(field(/base share dilution/i)).toHaveAccessibleDescription("AI proposes (1)");
-    // Where the proposal is the user's own figure, there is nothing to mark.
-    expect(field(/base revenue growth/i)).not.toHaveAccessibleDescription();
+    // Where the proposal is the user's own figure, the mark says so, and still opens its Rationale.
+    expect(field(/base revenue growth/i)).toHaveAccessibleDescription("AI proposes 8, the same as yours");
     expect(field(/bear revenue growth/i)).toHaveValue("4");
     expect(field(/bull exit multiple/i)).toHaveValue("20");
     expect(field(/base share dilution/i)).toHaveValue("(2)");
@@ -78,7 +78,7 @@ describe("a Suggestion", () => {
     expect(outputs(/return multiple/i)).toEqual(["0.9×", "1.5×", "2.6×"]);
     expect(outputs(/cagr/i)).toEqual(["(2.7) %", "9.1 %", "21.5 %"]);
     expect(outputs(/future share price/i)).toEqual(["87.07", "155", "264"]);
-    expect(field(/bull revenue growth/i)).not.toHaveAccessibleDescription();
+    expect(field(/bull revenue growth/i)).toHaveAccessibleDescription("Accepted from the AI");
     expect(fakeApi.saves()).toHaveLength(0);
   });
 

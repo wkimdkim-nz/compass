@@ -239,9 +239,56 @@
   .ai-answer-actions {
     @apply flex flex-wrap items-center gap-4;
   }
-  /* The proposal pencilled in under the user's own figure: the arrow and the AI's figure. */
+  /* The proposal pencilled in under the user's own figure: an arrow where it would change it, an
+     equals sign where it agrees, a tick once accepted. A figure's mark is a button that opens its
+     Rationale, at least 24px tall to press (WCAG 2.2, target size). */
   .ai-mark {
-    @apply block text-right text-xs font-medium whitespace-nowrap text-pencil;
+    @apply block w-full text-right text-xs font-medium whitespace-nowrap text-pencil;
+  }
+  button.ai-mark {
+    @apply min-h-6 cursor-pointer;
+  }
+  .ai-mark.quiet {
+    @apply font-normal text-ink-2;
+  }
+  .ai-mark.open {
+    @apply bg-pencil-tint;
+  }
+  .ai-mark:focus-visible {
+    @apply outline-2 outline-offset-1 outline-pencil;
+  }
+  .ai-mark-note {
+    @apply block font-normal text-ink-2;
+  }
+  /* A Rationale, in a row of its own beneath the figure's, across every column. */
+  .statement-table tr.ai-rationale-row > td {
+    @apply h-auto bg-paper-2 py-3 text-sm;
+  }
+  .ai-rationale {
+    @apply max-w-[60ch];
+  }
+  .ai-sources {
+    @apply mt-1 text-xs;
+  }
+  .ai-sources li {
+    @apply py-1;
+  }
+  .ai-sources a {
+    @apply text-pencil underline decoration-1 underline-offset-[0.2em];
+    overflow-wrap: anywhere;
+  }
+  .ai-rationale-close {
+    @apply mt-1 min-h-6 text-xs;
+  }
+  /* Accept or Add, per column, above the outputs. */
+  .statement-table tr.ai-accept-row > * {
+    @apply text-xs;
+  }
+  .ai-accept-row button {
+    @apply min-h-6 font-medium;
+  }
+  .ai-accept-row button[aria-disabled="true"] {
+    @apply cursor-default font-normal text-ink-2 no-underline;
   }
 
   /* Statement tables: every numeral hangs on one right-aligned rule per column. */

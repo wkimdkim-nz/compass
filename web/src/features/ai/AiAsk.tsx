@@ -90,8 +90,7 @@ function ask(lookup: LookupOutcome, availability: AiAvailability | undefined, fa
 /**
  * Suggest and Review, under the Assumptions caption (ADR 0012): the buttons, how many requests are
  * left today, and where the figures go. Whether they can run is the API's to say, with no call to
- * the model. Below them, a Suggestion's prose as it streams, and Accept all and Dismiss; its
- * figures are pencilled into the table by the form.
+ * the model. Below them, a Suggestion's prose as it streams, and Accept all and Dismiss; its figures are pencilled into the table by the form, with Accept per column.
  */
 export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, changesForm }: Props) {
   const reasonId = useId();
@@ -152,8 +151,12 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
           {state.status === "done" && state.proposal.noRecentSources && (
             <p className="statement-note mt-3">{NO_RECENT_SOURCES}</p>
           )}
-          {state.status === "done" && changesForm && (
-            <p className="mt-3">The Suggestion is pencilled in under your own figures. Nothing changes until you accept.</p>
+          {state.status === "done" && (
+            <p className="mt-3">
+              {changesForm
+                ? "The Suggestion is pencilled in under your own figures. Press a mark to read why. Nothing changes until you accept."
+                : "Nothing left to accept. Press a mark to read why."}
+            </p>
           )}
           {!busy && (
             <div className="ai-answer-actions">
