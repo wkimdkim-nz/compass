@@ -6,8 +6,9 @@ import { renderApp } from "../../test/renderApp";
 
 // A Suggestion on the calculator (ADR 0012), layout variant A: the prose streams in under the
 // buttons, and the proposal is pencilled in under the user's own figures, changing nothing until
-// it is accepted. Reading it figure by figure and Accept per column are in rationale.test.tsx. The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth on P/E 20:
-// Bear 2% on P/E 15, Base the same as seeded, Bull 15% on P/E 25.
+// it is accepted. Reading it figure by figure and Accept per Scenario are in rationale.test.tsx.
+// The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth on P/E 20: Bear 2% on P/E
+// 15, Base the same as seeded, Bull 15% on P/E 25.
 
 const field = (name: RegExp | string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
 

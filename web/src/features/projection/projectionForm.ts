@@ -16,6 +16,8 @@ import {
 
 export const SCENARIO_TITLE: Record<ScenarioName, string> = { bear: "Bear", base: "Base", bull: "Bull" };
 
+export const KIND_LABEL: Record<ExitMultipleKind, string> = { pe: "P/E", ps: "P/S" };
+
 /** The Scenarios a Projection saved, as a list prints them: "Bear, Base, Bull". */
 export const scenarioTitles = (names: ScenarioName[]) => names.map((name) => SCENARIO_TITLE[name]).join(", ");
 

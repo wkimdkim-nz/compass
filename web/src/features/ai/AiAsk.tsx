@@ -90,7 +90,8 @@ function ask(lookup: LookupOutcome, availability: AiAvailability | undefined, fa
 /**
  * Suggest and Review, under the Assumptions caption (ADR 0012): the buttons, how many requests are
  * left today, and where the figures go. Whether they can run is the API's to say, with no call to
- * the model. Below them, a Suggestion's prose as it streams, and Accept all and Dismiss; its figures are pencilled into the table by the form, with Accept per column.
+ * the model. Below them, a Suggestion's prose as it streams, and Accept all and Dismiss; its
+ * figures are pencilled into the table by the form, with Accept per Scenario.
  */
 export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, changesForm }: Props) {
   const reasonId = useId();

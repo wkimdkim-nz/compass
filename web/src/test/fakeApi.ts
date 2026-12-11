@@ -97,7 +97,7 @@ const heldAnswer = (): HeldAnswer => {
 };
 
 const EARNINGS_RELEASE = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000005/a8-kex991.htm";
-/** As the search returned one in the prototype: a run of empty `amp` parameters on the end. */
+/** Ends in a run of empty `amp` parameters, which the page must strip before showing the link. */
 const CALL_TRANSCRIPT = "https://www.fool.com/earnings/call-transcripts/2026/10/30/apple-aapl-q4-2026-earnings-call-transcript/?amp=&amp=&amp=";
 
 /**

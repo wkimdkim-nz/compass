@@ -280,7 +280,6 @@
   .ai-rationale-close {
     @apply mt-1 min-h-6 text-xs;
   }
-  /* Accept or Add, per column, above the outputs. */
   .statement-table tr.ai-accept-row > * {
     @apply text-xs;
   }

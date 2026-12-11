@@ -4,6 +4,7 @@ import { api } from "../../app/api";
 import { parseFigure, toUi } from "../projection/figures";
 import { SCENARIO_NAMES, type ExitMultipleKind, type ScenarioName } from "../projection/projectionApi";
 import {
+  KIND_LABEL,
   SCENARIO_TITLE,
   SCENARIO_UNITS,
   untouched,
@@ -171,7 +172,7 @@ export function useSuggestion(ticker: string) {
   );
 
   /** The user typed over a field: a proposed figure there loses its mark, and its Rationale closes. */
-  const edited = useCallback((name: ScenarioName, field: ScenarioField | "kind") => {
+  const markEdited = useCallback((name: ScenarioName, field: ScenarioField | "kind") => {
     const guess = field === "kind" ? "exitMultiple" : field;
     if (!isGuess(guess)) return;
     const key = keyOf(name, guess);
@@ -179,7 +180,7 @@ export function useSuggestion(ticker: string) {
   }, []);
 
   /** Note what `accept` wrote for these Scenarios; the form itself is the caller's to change. */
-  const accepted = useCallback((form: ProjectionForm, names: readonly ScenarioName[]) => {
+  const noteAccepted = useCallback((form: ProjectionForm, names: readonly ScenarioName[]) => {
     setState(retaking(({ proposal, taken }) => {
       const keys = proposal.figures.filter((f) => names.includes(f.scenario)).map((f) => keyOf(f.scenario, f.guess));
       const added = names.filter((name) => untouched(form.scenarios[name]));
@@ -192,7 +193,7 @@ export function useSuggestion(ticker: string) {
     }));
   }, []);
 
-  return { state, busy: state.status === "streaming", start, dismiss, toggle, edited, accepted };
+  return { state, busy: state.status === "streaming", start, dismiss, toggle, markEdited, noteAccepted };
 }
 
 export type Suggestion = ReturnType<typeof useSuggestion>;
@@ -211,8 +212,6 @@ export function openIn(answered: Answered, guess: Guess) {
 
 /** The proposed figure in the units its field is typed in. */
 const proposedText = (figure: ProposedFigure) => toUi(figure.value, SCENARIO_UNITS[figure.guess]);
-
-const KIND_LABEL: Record<ExitMultipleKind, string> = { pe: "P/E", ps: "P/S" };
 
 /** The proposed figure as the page prints it: the exit multiple with its kind. */
 export const proposedPrint = (figure: ProposedFigure) =>
@@ -240,10 +239,11 @@ const marked = ({ proposal, taken }: Answered, name: ScenarioName) =>
  * The Scenario whose Horizon the server gave a Scenario the request had none for. The server
  * decides it (Base's, else the first present, else 5); this only finds which one it matched.
  */
-function horizonFrom(asked: AiRequestBody["horizons"], decided: number): ScenarioName | null {
-  const from = (["base", "bear", "bull"] as const).find((name) => asked[name] === decided);
-  return from ?? null;
-}
+const horizonFrom = (asked: AiRequestBody["horizons"], decided: number): ScenarioName | null =>
+  (["base", "bear", "bull"] as const).find((name) => asked[name] === decided) ?? null;
+
+/** A proposed net margin the calculator does not use: the Scenario is on price-to-sales. */
+export const notUsedOn = (field: ScenarioField, scenario: ScenarioForm) => field === "futureNetMargin" && scenario.kind === "ps";
 
 export type Mark = {
   text: string;
@@ -279,7 +279,7 @@ export function markFor(answered: Answered, name: ScenarioName, field: ScenarioF
   const key = keyOf(name, field);
   const figure = figureFor(proposal, key);
   if (!figure || taken.edited.has(key)) return null;
-  const notUsed = field === "futureNetMargin" && scenario.kind === "ps";
+  const notUsed = notUsedOn(field, scenario);
   const unused = notUsed ? `; not used while ${SCENARIO_TITLE[name]} is on P/S` : "";
   const printed = proposedPrint(figure);
   if (!sameAsForm(figure, scenario)) {
@@ -293,6 +293,9 @@ export function markFor(answered: Answered, name: ScenarioName, field: ScenarioF
 /** What a column's Accept would do: add a Scenario the user does not have, change one, or nothing. */
 export type Offer = "add" | "accept" | "accepted" | "none";
 
+/** Whether pressing the column's button would write anything into the form. */
+export const takes = (offer: Offer) => offer === "add" || offer === "accept";
+
 export function offerFor(answered: Answered, name: ScenarioName, scenario: ScenarioForm): Offer {
   if (untouched(scenario)) return "add";
   if (!sameHorizon(answered.proposal, name, scenario) || marked(answered, name).some((figure) => !sameAsForm(figure, scenario))) {
@@ -304,7 +307,7 @@ export function offerFor(answered: Answered, name: ScenarioName, scenario: Scena
 }
 
 export const proposalChangesForm = (answered: Answered, form: ProjectionForm) =>
-  SCENARIO_NAMES.some((name) => ["add", "accept"].includes(offerFor(answered, name, form.scenarios[name])));
+  SCENARIO_NAMES.some((name) => takes(offerFor(answered, name, form.scenarios[name])));
 
 /**
  * The form with these Scenarios' proposed figures written in, as typing them would, less any the

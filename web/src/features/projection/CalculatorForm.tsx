@@ -4,7 +4,7 @@ import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
 import { AiAsk, type LookupOutcome } from "../ai/AiAsk";
 import { RationaleRow } from "../ai/RationaleRow";
-import { accept, isGuess, markFor, openIn, offerFor, proposalChangesForm, useSuggestion, type Offer } from "../ai/suggestion";
+import { accept, isGuess, markFor, notUsedOn, openIn, takes, offerFor, proposalChangesForm, useSuggestion, type Offer } from "../ai/suggestion";
 import { GuideHelp } from "../guide/GuideHelp";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { ConfirmReplaceDialog } from "./ConfirmReplaceDialog";
@@ -24,6 +24,7 @@ import {
 import {
   buildForm,
   currentMarginText,
+  KIND_LABEL,
   preview,
   SCENARIO_TITLE,
   type BaseFactsForm,
@@ -86,12 +87,7 @@ const ASSUMPTION_ROWS: { field: ScenarioField; guide: string; label: string; sma
 
 const OFFER_TEXT: Record<Offer, string> = { add: "Add", accept: "Accept", accepted: "Accepted", none: "No change" };
 
-const takes = (offer: Offer) => offer === "add" || offer === "accept";
-
-const KINDS: { kind: ExitMultipleKind; label: string }[] = [
-  { kind: "pe", label: "P/E" },
-  { kind: "ps", label: "P/S" },
-];
+const KINDS = (["pe", "ps"] as const satisfies readonly ExitMultipleKind[]).map((kind) => ({ kind, label: KIND_LABEL[kind] }));
 
 /** How long the output rows hold their tint after an edit, so the chain from a guess to the total shows; the fade after it is the stylesheet's. */
 const TINT_MS = 700;
@@ -141,12 +137,12 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
   };
   const editFact = (field: keyof BaseFactsForm, text: string) => edit({ ...form, facts: { ...form.facts, [field]: text } });
   const editScenario = (name: ScenarioName, field: ScenarioField | "kind", text: string) => {
-    suggestion.edited(name, field);
+    suggestion.markEdited(name, field);
     edit({ ...form, scenarios: { ...form.scenarios, [name]: { ...form.scenarios[name], [field]: text } } });
   };
   const acceptScenarios = (names: readonly ScenarioName[]) => {
     if (!answered) return;
-    suggestion.accepted(form, names);
+    suggestion.noteAccepted(form, names);
     edit(accept(form, answered, names));
   };
 
@@ -349,7 +345,7 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
                       name={`${SCENARIO_TITLE[opened.name]} ${label.toLowerCase()}`}
                       figure={opened.figure}
                       yours={form.scenarios[opened.name][field]}
-                      notUsed={field === "futureNetMargin" && form.scenarios[opened.name].kind === "ps"}
+                      notUsed={notUsedOn(field, form.scenarios[opened.name])}
                       columns={SCENARIO_NAMES.length + 1}
                       onClose={() => {
                         suggestion.toggle(opened.key);
@@ -364,7 +360,7 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
             {answered && (
               <tr className="ai-accept-row">
                 <th scope="row" className="label">
-                  AI Suggestion <small>take a column</small>
+                  AI Suggestion <small>take a Scenario</small>
                 </th>
                 {SCENARIO_NAMES.map((name) => {
                   const offer = offerFor(answered, name, form.scenarios[name]);
