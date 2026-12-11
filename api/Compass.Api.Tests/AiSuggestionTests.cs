@@ -97,6 +97,19 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
     }
 
     [Fact]
+    public async Task Writes_as_slow_as_the_keep_alive_interval_do_not_hold_back_an_answer_that_is_ready()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.Complete()), s => s.UseClock(clock), keepAliveSeconds: 10);
+        // Every reading of the clock finds the interval gone, as it would if each write took that long.
+        clock.AutoAdvanceAmount = TimeSpan.FromSeconds(10);
+
+        var response = await client.AskForSuggestion("AAPL", EveryHorizon).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal("proposal", (await response.Events())[^1].Type());
+    }
+
+    [Fact]
     public async Task Leaving_mid_answer_cancels_the_model_call_and_logs_no_error()
     {
         var model = new HeldAiModel(ScriptedAnswer.Complete());
@@ -171,9 +184,11 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         Assert.Equal(9, await Remaining(client));
     }
 
-    public static TheoryData<string, ScriptedAiModel, string, bool> Failures => new()
+    public static TheoryData<string, IAiModel, string, bool> Failures => new()
     {
+        { "failing as it is asked, before any answer exists", new UnaskableAiModel(), "error", false },
         { "failing before the model gave anything", new ScriptedAiModel(ScriptedAnswer.Complete()) { FailAfter = 0 }, "error", false },
+        { "failing to close once the whole answer was given", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete())), "error", true },
         { "failing partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { FailAfter = 4 }, "error", true },
         { "declining before it wrote anything", new ScriptedAiModel(ScriptedAnswer.Complete()) { DeclineAfter = 0 }, "declined", false },
         { "declining partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { DeclineAfter = 4 }, "declined", true },
@@ -182,7 +197,7 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
     [Theory]
     [MemberData(nameof(Failures))]
     public async Task A_model_that_fails_or_declines_ends_the_stream_in_a_failure_saying_which(
-        string why, ScriptedAiModel model, string reason, bool prose)
+        string why, IAiModel model, string reason, bool prose)
     {
         var client = await SignedInClient(model);
 
@@ -568,6 +583,42 @@ public sealed class HeldAiModel(string answer) : IAiModel
             throw;
         }
         yield return new AiModelEvent.Text(answer);
+    }
+}
+
+/// <summary>
+/// The AI model port failing the moment it is asked, before it hands back anything to read, as a
+/// port that checks its request before it streams can.
+/// </summary>
+public sealed class UnaskableAiModel : IAiModel
+{
+    public IAsyncEnumerable<AiModelEvent> AnswerAsync(AiModelRequest request, CancellationToken cancellationToken) =>
+        throw new HttpRequestException("The model could not be reached.");
+}
+
+/// <summary>Another port's answer, given whole, that then fails as it is closed.</summary>
+public sealed class UnclosableAiModel(IAiModel inner) : IAiModel
+{
+    public IAsyncEnumerable<AiModelEvent> AnswerAsync(AiModelRequest request, CancellationToken cancellationToken) =>
+        new Answer(inner.AnswerAsync(request, cancellationToken));
+
+    private sealed class Answer(IAsyncEnumerable<AiModelEvent> inner) : IAsyncEnumerable<AiModelEvent>
+    {
+        public IAsyncEnumerator<AiModelEvent> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>
+            new Events(inner.GetAsyncEnumerator(cancellationToken));
+    }
+
+    private sealed class Events(IAsyncEnumerator<AiModelEvent> inner) : IAsyncEnumerator<AiModelEvent>
+    {
+        public AiModelEvent Current => inner.Current;
+
+        public ValueTask<bool> MoveNextAsync() => inner.MoveNextAsync();
+
+        public async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync();
+            throw new HttpRequestException("The model's connection failed to close.");
+        }
     }
 }
 

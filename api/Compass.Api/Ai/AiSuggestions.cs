@@ -117,14 +117,15 @@ public sealed class AiSuggestions(
             var searched = new HashSet<string>(StringComparer.Ordinal);
             string? step = null;
             var lastWrite = clock.GetUtcNow();
-            var answer = model.AnswerAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            IAsyncEnumerator<AiModelEvent>? events = null;
             Task<bool>? next = null;
             try
             {
                 await StepAsync("filedFigures");
+                events = model.AnswerAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
                 while (await NextAsync())
                 {
-                    switch (answer.Current)
+                    switch (events.Current)
                     {
                         case AiModelEvent.Declined:
                             logger.LogWarning("The AI model declined to answer for {Ticker}.", request.Ticker);
@@ -146,6 +147,9 @@ public sealed class AiSuggestions(
                             break;
                     }
                 }
+                // Closed here, not only in the finally, so a port that fails as it closes fails
+                // the answer it gave rather than ending the stream with no terminal event.
+                await CloseAsync();
             }
             catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
             {
@@ -178,9 +182,12 @@ public sealed class AiSuggestions(
             // quiet for the interval while it is awaited.
             async Task<bool> NextAsync()
             {
-                next = answer.MoveNextAsync().AsTask();
+                next = events.MoveNextAsync().AsTask();
                 while (true)
                 {
+                    // Taken before any keep-alive, so writes as slow as the interval cannot keep
+                    // an event that is ready from being read.
+                    if (next.IsCompleted) return await next;
                     var quiet = keepAlive - (clock.GetUtcNow() - lastWrite);
                     if (quiet <= TimeSpan.Zero)
                     {
@@ -199,6 +206,9 @@ public sealed class AiSuggestions(
             // the user leaves: the port was handed the same token, so it ends soon after.
             async Task CloseAsync()
             {
+                if (events is null) return;
+                var closing = events;
+                events = null;
                 try
                 {
                     if (next is not null) await next;
@@ -207,7 +217,7 @@ public sealed class AiSuggestions(
                 {
                     // Reported where it was first awaited, or the user left and nobody is reading.
                 }
-                await answer.DisposeAsync();
+                await closing.DisposeAsync();
             }
 
             Task FailAsync(string reason) => WriteAsync(new { type = "failed", reason });
@@ -223,9 +233,9 @@ public sealed class AiSuggestions(
 
             async Task WriteAsync(object streamEvent)
             {
-                lastWrite = clock.GetUtcNow();
                 await http.Response.WriteAsync(JsonSerializer.Serialize(streamEvent, Json) + "\n", cancellationToken);
                 await http.Response.Body.FlushAsync(cancellationToken);
+                lastWrite = clock.GetUtcNow();
             }
         }
     }
