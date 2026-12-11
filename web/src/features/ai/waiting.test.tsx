@@ -139,6 +139,19 @@ describe("a failed Suggestion", () => {
     expectFormUntouched();
   });
 
+  it("says Suggest and Review are unavailable right now when the stream fails as unavailable", async () => {
+    fakeApi.seedUser();
+    fakeApi.answerAiWith([{ type: "step", step: "filedFigures" }, { type: "failed", reason: "unavailable" }]);
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /suggest and review are unavailable right now\. try again later\. nothing in your form has changed/i,
+    );
+    expectFormUntouched();
+  });
+
   it("says Suggest and Review are unavailable right now when the server refuses with a 503", async () => {
     fakeApi.seedUser();
     fakeApi.refuseAi(503);

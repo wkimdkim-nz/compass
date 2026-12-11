@@ -191,6 +191,7 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         { "failing to close once the whole answer was given", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete())), "error", true },
         { "failing partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { FailAfter = 4 }, "error", true },
         { "declining before it wrote anything", new ScriptedAiModel(ScriptedAnswer.Complete()) { DeclineAfter = 0 }, "declined", false },
+        { "saying it cannot be reached right now, as when the month's limit is spent", new ScriptedAiModel(ScriptedAnswer.Complete()) { Unavailable = true }, "unavailable", false },
         { "declining partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { DeclineAfter = 4 }, "declined", true },
     };
 
@@ -526,10 +527,18 @@ public sealed class ScriptedAiModel(string answer, IReadOnlyList<string>? search
     /// <summary>Decline, as a <c>refusal</c> stop reason does, after this many pieces; never, if null.</summary>
     public int? DeclineAfter { get; init; }
 
+    /// <summary>Say it cannot be reached right now, as when the month's limit is spent, and give nothing.</summary>
+    public bool Unavailable { get; init; }
+
     public async IAsyncEnumerable<AiModelEvent> AnswerAsync(
         AiModelRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         Requests.Add(request);
+        if (Unavailable)
+        {
+            yield return new AiModelEvent.Unavailable();
+            yield break;
+        }
         if (searched is not null)
         {
             yield return new AiModelEvent.Searching();

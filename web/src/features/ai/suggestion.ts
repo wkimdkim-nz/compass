@@ -46,7 +46,7 @@ export type AiStreamEvent =
   | { type: "keepAlive" }
   | { type: "summary"; text: string }
   | ProposalEvent
-  | { type: "failed"; reason: "declined" | "error" };
+  | { type: "failed"; reason: "declined" | "error" | "unavailable" };
 
 /** Why a request ended with no proposal, each told plainly. */
 export type Failure = "error" | "declined" | "unavailable" | { resetsAt: string };

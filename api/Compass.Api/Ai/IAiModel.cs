@@ -43,6 +43,12 @@ public abstract record AiModelEvent
     /// </summary>
     public sealed record Declined : AiModelEvent;
 
+    /// <summary>
+    /// The model cannot be asked right now, as when the month's spending limit is reached. Nothing
+    /// follows it. The response has begun by the time the model is asked, so this cannot be a 503.
+    /// </summary>
+    public sealed record Unavailable : AiModelEvent;
+
     /// <summary>A web search has begun. What it searches for is not passed on.</summary>
     public sealed record Searching : AiModelEvent;
 

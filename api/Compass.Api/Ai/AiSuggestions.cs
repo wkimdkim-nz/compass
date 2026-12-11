@@ -131,6 +131,10 @@ public sealed class AiSuggestions(
                             logger.LogWarning("The AI model declined to answer for {Ticker}.", request.Ticker);
                             await FailAsync("declined");
                             return;
+                        case AiModelEvent.Unavailable:
+                            logger.LogWarning("The AI model was unavailable to answer for {Ticker}.", request.Ticker);
+                            await FailAsync("unavailable");
+                            return;
                         case AiModelEvent.Searching:
                             await StepAsync("searching");
                             break;
