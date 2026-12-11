@@ -25,6 +25,17 @@ public sealed record ProposedFigure(
 /// <summary>The model's whole answer: the prose, then the figures as a flat list.</summary>
 public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figures)
 {
+    public const string Sourced = "sourced";
+
+    /// <summary>What a figure may rest on, strongest first (glossary, Basis).</summary>
+    public static readonly string[] Bases = [Sourced, "filedFigures", "generalKnowledge"];
+
+    /// <summary>
+    /// No figure rests on a page the search found: the answer is passed on with a notice that it
+    /// rests on the filed figures and general knowledge (ADR 0012).
+    /// </summary>
+    public bool NoRecentSources => Figures.All(f => f.Basis != Sourced);
+
     /// <summary>The four guesses a Scenario has a figure for. Never a Base Fact, never the Horizon.</summary>
     public static readonly string[] Guesses = ["growthRate", "futureNetMargin", "exitMultiple", "dilutionRate"];
 
@@ -39,9 +50,16 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
 
     /// <summary>
     /// The answer, if the document is one Compass may pass on: all twelve figures, none given
-    /// twice, each Scenario's within the bounds the calculator accepts at its Horizon. Null if not.
+    /// twice, each Scenario's within the bounds the calculator accepts at its Horizon, and each
+    /// with its reasons (ADR 0012): a Rationale, one Basis, a link if it is sourced and none if
+    /// not, and every link inside the allow-list and one the search returned. A kind belongs to
+    /// an exit multiple alone. Null if not.
     /// </summary>
-    public static AiAnswer? Check(string document, IReadOnlyDictionary<string, int> horizons)
+    public static AiAnswer? Check(
+        string document,
+        IReadOnlyDictionary<string, int> horizons,
+        AllowedSources allowed,
+        IReadOnlySet<string> searched)
     {
         AiAnswer? answer;
         try
@@ -57,11 +75,20 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         var expected = Scenario.Names.SelectMany(name => Guesses.Select(guess => (name, guess))).ToHashSet();
         var given = answer.Figures.Select(f => (f.Scenario, f.Guess)).ToList();
         if (given.Count != expected.Count || !expected.SetEquals(given)) return null;
+        if (!answer.Figures.All(f => Reasoned(f, allowed, searched))) return null;
 
         return Scenario.Names.All(name => InBounds(answer.Figures.Where(f => f.Scenario == name).ToList(), horizons[name]))
             ? answer
             : null;
     }
+
+    /// <summary>A figure without its reasons is a defect, not a degraded answer (ADR 0012).</summary>
+    private static bool Reasoned(ProposedFigure figure, AllowedSources allowed, IReadOnlySet<string> searched) =>
+        !string.IsNullOrWhiteSpace(figure.Rationale)
+        && Bases.Contains(figure.Basis)
+        && (figure.Guess == "exitMultiple" || figure.MultipleKind is null)
+        && (figure.Basis == Sourced) == (figure.Sources.Count > 0)
+        && figure.Sources.All(link => allowed.Admits(link) && searched.Contains(link));
 
     /// <summary>
     /// Whether the calculator computes a Scenario's four figures. The figures are judged on their

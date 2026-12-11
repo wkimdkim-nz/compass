@@ -96,13 +96,20 @@ const heldAnswer = (): HeldAnswer => {
   };
 };
 
+const EARNINGS_RELEASE = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000005/a8-kex991.htm";
+
 /**
  * The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth, 25% margin, P/E 20 and 1%
- * of buybacks: Bear 2% on P/E 15, Base the same as seeded, Bull 15% on P/E 25.
+ * of buybacks: Bear 2% on P/E 15, Base the same as seeded, Bull 15% on P/E 25. Base's growth rests
+ * on an earnings release the search found, unless the answer had no recent sources.
  */
-const aiProposal = (horizons: ProposalEvent["horizons"] = { bear: 5, base: 5, bull: 5 }): ProposalEvent => ({
+const aiProposal = (
+  horizons: ProposalEvent["horizons"] = { bear: 5, base: 5, bull: 5 },
+  { noRecentSources = false }: { noRecentSources?: boolean } = {},
+): ProposalEvent => ({
   type: "proposal",
   horizons,
+  noRecentSources,
   figures: (
     [
       ["bear", 0.02, 15],
@@ -117,15 +124,18 @@ const aiProposal = (horizons: ProposalEvent["horizons"] = { bear: 5, base: 5, bu
         ["exitMultiple", multiple, "pe"],
         ["dilutionRate", -0.01, null],
       ] as const
-    ).map(([guess, value, multipleKind]) => ({
-      scenario,
-      guess,
-      value,
-      multipleKind,
-      rationale: `Why ${scenario} ${guess} is ${value}.`,
-      basis: "filedFigures" as const,
-      sources: [],
-    })),
+    ).map(([guess, value, multipleKind]) => {
+      const sourced = !noRecentSources && scenario === "base" && guess === "growthRate";
+      return {
+        scenario,
+        guess,
+        value,
+        multipleKind,
+        rationale: `Why ${scenario} ${guess} is ${value}.`,
+        basis: sourced ? ("sourced" as const) : ("filedFigures" as const),
+        sources: sourced ? [EARNINGS_RELEASE] : [],
+      };
+    }),
   ),
 });
 

@@ -82,6 +82,44 @@ describe("a Suggestion", () => {
     expect(fakeApi.saves()).toHaveLength(0);
   });
 
+  it("says above the proposal that no recent sources were found, when no figure is sourced", async () => {
+    fakeApi.seedUser();
+    fakeApi.answerAiWith([{ type: "summary", text: SUMMARY }, fakeApi.aiProposal(undefined, { noRecentSources: true })]);
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+
+    const notice = await within(answer()!).findByText(/no recent sources were found/i);
+    expect(notice).toHaveTextContent(/filed figures and the model's general knowledge, which may be out of date/i);
+    // Above the proposal: before Accept all, and before the table it is pencilled into.
+    const acceptAllButton = screen.getByRole("button", { name: "Accept all" });
+    expect(notice.compareDocumentPosition(acceptAllButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const table = screen.getByRole("table", { name: /assumptions/i });
+    expect(notice.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("gives no such notice when a figure is sourced", async () => {
+    fakeApi.seedUser();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+
+    await screen.findByRole("button", { name: "Accept all" });
+    expect(within(answer()!).queryByText(/no recent sources/i)).not.toBeInTheDocument();
+  });
+
+  it("gives no such notice while the answer is still being written", async () => {
+    fakeApi.seedUser();
+    const held = fakeApi.holdAiAnswer();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+    held.send({ type: "summary", text: SUMMARY });
+
+    await within(answer()!).findByText(SUMMARY);
+    expect(within(answer()!).queryByText(/no recent sources/i)).not.toBeInTheDocument();
+  });
+
   it("goes, marks and prose, when dismissed, leaving the form as it was", async () => {
     fakeApi.seedUser();
     const user = await calculatorFor("AAPL");

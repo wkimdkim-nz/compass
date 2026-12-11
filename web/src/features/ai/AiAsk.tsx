@@ -22,6 +22,9 @@ type Props = {
 
 const FAILED = "The Suggestion could not be completed. Nothing in your form has changed.";
 
+const NO_RECENT_SOURCES =
+  "No recent sources were found, so this answer rests on the filed figures and the model's general knowledge, which may be out of date.";
+
 const SENT_LINE =
   "Pressing either sends this Company's filed figures and your Horizons to Anthropic's Claude; a Review also sends your assumptions. Nothing that identifies you is sent.";
 
@@ -145,6 +148,9 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
             <p role="alert" className="statement-note mt-3">
               {FAILED}
             </p>
+          )}
+          {state.status === "done" && state.proposal.noRecentSources && (
+            <p className="statement-note mt-3">{NO_RECENT_SOURCES}</p>
           )}
           {state.status === "done" && changesForm && (
             <p className="mt-3">The Suggestion is pencilled in under your own figures. Nothing changes until you accept.</p>

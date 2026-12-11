@@ -29,6 +29,18 @@ public sealed record AiModelRequest(
         new(kind, company.Ticker, company.CompanyName, company.Cik, company.BaseFacts, company.History, horizons);
 }
 
+/// <summary>What the model gives as it answers.</summary>
+public abstract record AiModelEvent
+{
+    private AiModelEvent() { }
+
+    /// <summary>The next piece of the answer: the text of one JSON document, piece by piece.</summary>
+    public sealed record Text(string Piece) : AiModelEvent;
+
+    /// <summary>The URLs a web search returned. A source link in the answer must be one of them.</summary>
+    public sealed record Searched(IReadOnlyList<string> Urls) : AiModelEvent;
+}
+
 /// <summary>
 /// The port Suggest and Review reach the AI model through (ADR 0012), in the manner of the
 /// market-data ports. Nothing is registered behind it until there is a key to reach Claude with,
@@ -37,6 +49,6 @@ public sealed record AiModelRequest(
 /// </summary>
 public interface IAiModel
 {
-    /// <summary>The answer as the model writes it: the text of one JSON document, piece by piece.</summary>
-    IAsyncEnumerable<string> AnswerAsync(AiModelRequest request, CancellationToken cancellationToken);
+    /// <summary>The answer as the model writes it, with the URLs each of its searches returned.</summary>
+    IAsyncEnumerable<AiModelEvent> AnswerAsync(AiModelRequest request, CancellationToken cancellationToken);
 }

@@ -28,6 +28,13 @@ public sealed class ClaudeOptions
     /// <summary>The most web searches one request may make.</summary>
     public int MaxSearches { get; set; }
 
+    /// <summary>
+    /// The allow-list: the only sites a source link may point to, path included. Reuters and AP
+    /// are never on it: both block Anthropic's crawler, and the Claude API refuses a request that
+    /// names either (ADR 0012).
+    /// </summary>
+    public string[] Sources { get; set; } = [];
+
     /// <summary>Absent means unset or blank, as for the market-data settings.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }

@@ -214,8 +214,35 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         Assert.DoesNotContain("compass_auth", everything, StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string EarningsRelease = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000005/a8-kex991.htm";
+    private const string Transcript = "https://www.fool.com/earnings/call-transcripts/2026/10/30/apple-aapl-q4-2026-earnings-call-transcript/";
+
+    private const string Elsewhere = "https://www.example.com/apple-results";
+    private const string LookAlike = "https://www.sec.gov.example.com/Archives/a8-kex991.htm";
+    private const string FoolOpinion = "https://www.fool.com/investing/2026/11/01/is-apple-stock-a-buy/";
+
+    /// <summary>
+    /// Every scripted search returned these. The first two are inside the allow-list; the rest
+    /// are not, so a link to one fails on the allow-list alone.
+    /// </summary>
+    private static readonly string[] Searched = [EarningsRelease, Transcript, Elsewhere, LookAlike, FoolOpinion];
+
+    private static string WithBaseGrowth(Func<ScriptedAnswer.Figure, ScriptedAnswer.Figure> change) =>
+        ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f is { Scenario: "base", Guess: "growthRate" } ? change(f) : f));
+
     public static TheoryData<string, string> RejectedAnswers => new()
     {
+        { "with a blank Rationale", WithBaseGrowth(f => f with { Rationale = " " }) },
+        { "with a Basis that is none of the three", WithBaseGrowth(f => f with { Basis = "confident" }) },
+        { "with an exit multiple of no kind", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f.Guess == "exitMultiple" ? f with { MultipleKind = null } : f)) },
+        { "with a kind on a figure that is not an exit multiple", WithBaseGrowth(f => f with { MultipleKind = "pe" }) },
+        { "with a sourced figure that has no link", WithBaseGrowth(f => f with { Basis = "sourced" }) },
+        { "with a figure from the filed figures that has a link", WithBaseGrowth(f => f with { Sources = [EarningsRelease] }) },
+        { "with a figure from general knowledge that has a link", WithBaseGrowth(f => f with { Basis = "generalKnowledge", Sources = [EarningsRelease] }) },
+        { "linking a site outside the allow-list", WithBaseGrowth(f => f.SourcedFrom(Elsewhere)) },
+        { "linking a site that only looks like one on the allow-list", WithBaseGrowth(f => f.SourcedFrom(LookAlike)) },
+        { "linking a Motley Fool page that is not a transcript", WithBaseGrowth(f => f.SourcedFrom(Transcript, FoolOpinion)) },
+        { "linking a page the search did not return", WithBaseGrowth(f => f.SourcedFrom("https://www.sec.gov/Archives/edgar/data/320193/other.htm")) },
         { "missing a Scenario", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Where(f => f.Scenario != "bull")) },
         { "missing one figure", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Skip(1)) },
         {
@@ -244,12 +271,43 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
     [MemberData(nameof(RejectedAnswers))]
     public async Task An_answer_that_fails_the_check_never_reaches_the_client_as_a_proposal(string why, string answer)
     {
-        var client = await SignedInClient(new ScriptedAiModel(answer));
+        var client = await SignedInClient(new ScriptedAiModel(answer, Searched));
 
         var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events();
 
         Assert.DoesNotContain(events, e => e.Type() == "proposal");
         Assert.True(events[^1].Type() == "failed", $"An answer {why} ends in a failure.");
+    }
+
+    [Fact]
+    public async Task A_sourced_figure_linking_a_page_the_search_returned_reaches_the_client()
+    {
+        var figures = ScriptedAnswer.TwelveFigures().Select(f => f is { Scenario: "base", Guess: "growthRate" } ? f.SourcedFrom(EarningsRelease) : f);
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.With(figures), Searched));
+
+        var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events();
+
+        var proposal = events[^1];
+        Assert.Equal("proposal", proposal.Type());
+        var growth = Assert.Single(proposal.GetProperty("figures").EnumerateArray(), f =>
+            f.GetProperty("scenario").GetString() == "base" && f.GetProperty("guess").GetString() == "growthRate");
+        Assert.Equal([EarningsRelease], growth.GetProperty("sources").EnumerateArray().Select(u => u.GetString()));
+        Assert.False(proposal.GetProperty("noRecentSources").GetBoolean());
+    }
+
+    [Fact]
+    public async Task An_answer_with_no_sourced_figure_is_passed_on_flagged_and_counted()
+    {
+        var figures = ScriptedAnswer.TwelveFigures().Select(f => f.Scenario == "bull" ? f with { Basis = "generalKnowledge" } : f);
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.With(figures), searched: []));
+
+        var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events();
+
+        var proposal = events[^1];
+        Assert.Equal("proposal", proposal.Type());
+        Assert.Equal(12, proposal.GetProperty("figures").GetArrayLength());
+        Assert.True(proposal.GetProperty("noRecentSources").GetBoolean());
+        Assert.Equal(9, await Remaining(client));
     }
 
     [Fact]
@@ -320,26 +378,28 @@ public static class AiRequests
 }
 
 /// <summary>
-/// The AI model port answering from a script: the document in small pieces, as the model would
-/// write it, optionally failing partway. Every request it is handed is kept.
+/// The AI model port answering from a script: the URLs its search returned, then the document in
+/// small pieces, as the model would write it, optionally failing partway. Every request it is
+/// handed is kept.
 /// </summary>
-public sealed class ScriptedAiModel(string answer) : IAiModel
+public sealed class ScriptedAiModel(string answer, IReadOnlyList<string>? searched = null) : IAiModel
 {
     public List<AiModelRequest> Requests { get; } = [];
 
     /// <summary>Throw after this many pieces have been given; never, if null.</summary>
     public int? FailAfter { get; init; }
 
-    public async IAsyncEnumerable<string> AnswerAsync(
+    public async IAsyncEnumerable<AiModelEvent> AnswerAsync(
         AiModelRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         Requests.Add(request);
+        if (searched is not null) yield return new AiModelEvent.Searched(searched);
         var given = 0;
         for (var at = 0; at < answer.Length; at += 7)
         {
             if (given++ == FailAfter) throw new HttpRequestException("The model went away.");
             await Task.Yield();
-            yield return answer.Substring(at, Math.Min(7, answer.Length - at));
+            yield return new AiModelEvent.Text(answer.Substring(at, Math.Min(7, answer.Length - at)));
         }
         if (given == FailAfter) throw new HttpRequestException("The model went away.");
     }
@@ -348,7 +408,17 @@ public sealed class ScriptedAiModel(string answer) : IAiModel
 /// <summary>Answers as the model writes them: one JSON document, a summary then a flat list of figures.</summary>
 public static class ScriptedAnswer
 {
-    public sealed record Figure(string Scenario, string Guess, double Value, string? MultipleKind = null);
+    public sealed record Figure(
+        string Scenario,
+        string Guess,
+        double Value,
+        string? MultipleKind = null,
+        string Basis = "filedFigures",
+        IReadOnlyList<string>? Sources = null,
+        string? Rationale = null)
+    {
+        public Figure SourcedFrom(params string[] links) => this with { Basis = "sourced", Sources = links };
+    }
 
     /// <summary>All twelve, in bounds: Bear, Base and Bull growing 4%, 8% and 12%, on P/E 15, 20 and 30.</summary>
     public static List<Figure> TwelveFigures() =>
@@ -388,9 +458,9 @@ public static class ScriptedAnswer
                 guess = f.Guess,
                 value = f.Value,
                 multipleKind = f.MultipleKind,
-                rationale = $"Why {f.Scenario} {f.Guess} is {f.Value}.",
-                basis = "filedFigures",
-                sources = Array.Empty<string>(),
+                rationale = f.Rationale ?? $"Why {f.Scenario} {f.Guess} is {f.Value}.",
+                basis = f.Basis,
+                sources = f.Sources ?? [],
             }),
         });
 }

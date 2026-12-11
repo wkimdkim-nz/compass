@@ -50,7 +50,7 @@ public sealed class AiSuggestions(
         }
 
         var request = AiModelRequest.For(AiRequestKind.Suggestion, found.Response, Horizons.Resolve(body.Horizons));
-        return new AnswerStream(model, request, logger);
+        return new AnswerStream(model, request, new AllowedSources(options.Value.Sources), logger);
     }
 
     private static Dictionary<string, string[]> Validate(AiRequestBody body)
@@ -92,7 +92,7 @@ public sealed class AiSuggestions(
     /// terminal event, the proposal or a failure. Once the stream has begun its status is sent, so
     /// a failure can only be told this way.
     /// </summary>
-    private sealed class AnswerStream(IAiModel model, AiModelRequest request, ILogger logger) : IResult
+    private sealed class AnswerStream(IAiModel model, AiModelRequest request, AllowedSources allowed, ILogger logger) : IResult
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -104,14 +104,23 @@ public sealed class AiSuggestions(
 
             var reader = new SummaryReader();
             var streamed = false;
+            var searched = new HashSet<string>(StringComparer.Ordinal);
             try
             {
-                await foreach (var piece in model.AnswerAsync(request, cancellationToken))
+                await foreach (var modelEvent in model.AnswerAsync(request, cancellationToken))
                 {
-                    var text = reader.Read(piece);
-                    if (text.Length == 0) continue;
-                    await WriteAsync(new { type = "summary", text });
-                    streamed = true;
+                    switch (modelEvent)
+                    {
+                        case AiModelEvent.Searched search:
+                            searched.UnionWith(search.Urls);
+                            break;
+                        case AiModelEvent.Text { Piece: var piece }:
+                            var text = reader.Read(piece);
+                            if (text.Length == 0) break;
+                            await WriteAsync(new { type = "summary", text });
+                            streamed = true;
+                            break;
+                    }
                 }
             }
             catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
@@ -121,7 +130,7 @@ public sealed class AiSuggestions(
                 return;
             }
 
-            if (AiAnswer.Check(reader.Document, request.Horizons) is not { } answer)
+            if (AiAnswer.Check(reader.Document, request.Horizons, allowed, searched) is not { } answer)
             {
                 logger.LogWarning("The AI model's answer for {Ticker} failed the check and was not passed on.", request.Ticker);
                 await WriteAsync(new { type = "failed" });
@@ -129,7 +138,13 @@ public sealed class AiSuggestions(
             }
 
             if (!streamed && answer.Summary.Length > 0) await WriteAsync(new { type = "summary", text = answer.Summary });
-            await WriteAsync(new { type = "proposal", horizons = request.Horizons, figures = answer.Figures });
+            await WriteAsync(new
+            {
+                type = "proposal",
+                horizons = request.Horizons,
+                figures = answer.Figures,
+                noRecentSources = answer.NoRecentSources,
+            });
 
             async Task WriteAsync(object streamEvent)
             {
