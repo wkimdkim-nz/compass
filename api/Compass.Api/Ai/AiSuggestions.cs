@@ -49,8 +49,13 @@ public sealed class AiSuggestions(
                 });
         }
 
-        var request = AiModelRequest.For(AiRequestKind.Suggestion, found.Response, Horizons.Resolve(body.Horizons));
-        return new AnswerStream(model, request, new AllowedSources(options.Value.Sources), logger);
+        var horizons = Horizons.Resolve(body.Horizons);
+        var request = AiModelRequest.For(
+            AiRequestKind.Suggestion,
+            found.Response,
+            horizons.ToDictionary(pair => pair.Key, pair => pair.Value.Years));
+        var horizonFrom = horizons.ToDictionary(pair => pair.Key, pair => pair.Value.From);
+        return new AnswerStream(model, request, horizonFrom, new AllowedSources(options.Value.Sources), logger);
     }
 
     private static Dictionary<string, string[]> Validate(AiRequestBody body)
@@ -90,9 +95,15 @@ public sealed class AiSuggestions(
     /// <summary>
     /// The answer as a stream of JSON lines: the summary in pieces as it is written, then one
     /// terminal event, the proposal or a failure. Once the stream has begun its status is sent, so
-    /// a failure can only be told this way.
+    /// a failure can only be told this way. The proposal carries the Horizons the model was told,
+    /// and where each came from, so the page need not work it out again.
     /// </summary>
-    private sealed class AnswerStream(IAiModel model, AiModelRequest request, AllowedSources allowed, ILogger logger) : IResult
+    private sealed class AnswerStream(
+        IAiModel model,
+        AiModelRequest request,
+        IReadOnlyDictionary<string, string> horizonFrom,
+        AllowedSources allowed,
+        ILogger logger) : IResult
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -142,6 +153,7 @@ public sealed class AiSuggestions(
             {
                 type = "proposal",
                 horizons = request.Horizons,
+                horizonFrom,
                 figures = answer.Figures,
                 noRecentSources = answer.NoRecentSources,
             });
