@@ -97,11 +97,14 @@ const heldAnswer = (): HeldAnswer => {
 };
 
 const EARNINGS_RELEASE = "https://www.sec.gov/Archives/edgar/data/320193/000032019326000005/a8-kex991.htm";
+/** Ends in a run of empty `amp` parameters, which the page must strip before showing the link. */
+const CALL_TRANSCRIPT = "https://www.fool.com/earnings/call-transcripts/2026/10/30/apple-aapl-q4-2026-earnings-call-transcript/?amp=&amp=&amp=";
 
 /**
  * The fake's proposal for AAPL, against its seeded 4 / 8 / 12% growth, 25% margin, P/E 20 and 1%
  * of buybacks: Bear 2% on P/E 15, Base the same as seeded, Bull 15% on P/E 25. Base's growth rests
- * on an earnings release the search found, unless the answer had no recent sources.
+ * on an earnings release and a call transcript the search found, unless the answer had no recent
+ * sources; Bull's exit multiple on general knowledge; every other figure on the filed figures.
  */
 const aiProposal = (
   horizons: ProposalEvent["horizons"] = { bear: 5, base: 5, bull: 5 },
@@ -132,8 +135,12 @@ const aiProposal = (
         value,
         multipleKind,
         rationale: `Why ${scenario} ${guess} is ${value}.`,
-        basis: sourced ? ("sourced" as const) : ("filedFigures" as const),
-        sources: sourced ? [EARNINGS_RELEASE] : [],
+        basis: sourced
+          ? ("sourced" as const)
+          : scenario === "bull" && guess === "exitMultiple"
+            ? ("generalKnowledge" as const)
+            : ("filedFigures" as const),
+        sources: sourced ? [EARNINGS_RELEASE, CALL_TRANSCRIPT] : [],
       };
     }),
   ),

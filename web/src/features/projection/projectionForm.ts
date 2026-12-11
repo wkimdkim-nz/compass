@@ -16,6 +16,8 @@ import {
 
 export const SCENARIO_TITLE: Record<ScenarioName, string> = { bear: "Bear", base: "Base", bull: "Bull" };
 
+export const KIND_LABEL: Record<ExitMultipleKind, string> = { pe: "P/E", ps: "P/S" };
+
 /** The Scenarios a Projection saved, as a list prints them: "Bear, Base, Bull". */
 export const scenarioTitles = (names: ScenarioName[]) => names.map((name) => SCENARIO_TITLE[name]).join(", ");
 
@@ -118,7 +120,7 @@ export function preview(form: ProjectionForm): Record<ScenarioName, ProjectionRe
 }
 
 /** A column nobody has typed in. It is left out of a save; the P/E or P/S choice alone is not typing. */
-const untouched = ({ kind: _kind, ...fields }: ScenarioForm) => Object.values(fields).every((text) => text.trim() === "");
+export const untouched = ({ kind: _kind, ...fields }: ScenarioForm) => Object.values(fields).every((text) => text.trim() === "");
 
 export type SaveDraft =
   | { ready: true; request: SaveProjectionRequest }
