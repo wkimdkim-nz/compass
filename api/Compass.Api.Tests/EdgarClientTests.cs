@@ -74,12 +74,26 @@ public class EdgarClientTests
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetCompanyFactsAsync(320193, CancellationToken.None));
     }
 
-    /// <summary>Registers the client the way Program does, from the one configuration key, then swaps the network out.</summary>
-    private static EdgarClient ClientFor(RecordingEdgar edgar, string contact)
+    /// <summary>
+    /// HttpClient reports its own timeout as a cancellation. The caller did not cancel, so it is an
+    /// outage, and thrown as one.
+    /// </summary>
+    [Fact]
+    public async Task EDGAR_not_answering_in_time_is_an_outage_not_a_cancellation()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [EdgarOptions.ContactEmailSetting] = contact })
-            .Build();
+        var client = ClientFor(new SilentUpstream(), Contact, timeout: "00:00:00.2");
+
+        var outage = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetCompanyFactsAsync(320193, CancellationToken.None));
+        Assert.IsType<TimeoutException>(outage.InnerException?.InnerException);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetTickerMapAsync(CancellationToken.None));
+    }
+
+    /// <summary>Registers the client the way Program does, from configuration, then swaps the network out.</summary>
+    private static EdgarClient ClientFor(HttpMessageHandler edgar, string contact, string? timeout = null)
+    {
+        var settings = new Dictionary<string, string?> { [EdgarOptions.ContactEmailSetting] = contact };
+        if (timeout is not null) settings[$"{EdgarOptions.SectionName}:{nameof(EdgarOptions.Timeout)}"] = timeout;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.Configure<EdgarOptions>(configuration.GetSection(EdgarOptions.SectionName));
         services.AddEdgarClient().ConfigurePrimaryHttpMessageHandler(() => edgar);

@@ -20,6 +20,20 @@ public sealed class FinnhubQuoteSource(HttpClient http) : IQuoteSource
 
     public async Task<double> GetPriceAsync(string ticker, CancellationToken cancellationToken)
     {
+        try
+        {
+            return await ReadPriceAsync(ticker, cancellationToken);
+        }
+        // HttpClient reports its own timeout as a cancellation, which a caller would take for its own
+        // request being abandoned; Finnhub being too slow is an outage like any other.
+        catch (TaskCanceledException timedOut) when (timedOut.InnerException is TimeoutException)
+        {
+            throw new HttpRequestException("Finnhub did not answer in time.", timedOut);
+        }
+    }
+
+    private async Task<double> ReadPriceAsync(string ticker, CancellationToken cancellationToken)
+    {
         // The SEC writes a share class BRK-B, Finnhub BRK.B.
         var symbol = Uri.EscapeDataString(ticker.Replace('-', '.'));
         using var response = await http.GetAsync($"quote?symbol={symbol}", cancellationToken);
@@ -55,7 +69,9 @@ public static class FinnhubQuoteSourceRegistration
     public static IHttpClientBuilder AddFinnhubQuoteSource(this IServiceCollection services) =>
         services.AddHttpClient<IQuoteSource, FinnhubQuoteSource>(FinnhubQuoteSource.HttpClientName, (provider, http) =>
         {
+            var options = provider.GetRequiredService<IOptions<FinnhubOptions>>().Value;
             http.BaseAddress = new Uri("https://finnhub.io/api/v1/");
-            http.DefaultRequestHeaders.Add("X-Finnhub-Token", provider.GetRequiredService<IOptions<FinnhubOptions>>().Value.ApiKey);
+            http.Timeout = options.Timeout;
+            http.DefaultRequestHeaders.Add("X-Finnhub-Token", options.ApiKey);
         });
 }

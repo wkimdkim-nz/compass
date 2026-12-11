@@ -13,4 +13,11 @@ public sealed class FinnhubOptions
     public const string ApiKeySetting = $"{SectionName}:{nameof(ApiKey)}";
 
     public string? ApiKey { get; set; }
+
+    /// <summary>
+    /// How long one quote request may take before it counts as Finnhub being down. Shorter than
+    /// <see cref="EdgarOptions.Timeout"/>: the quote is one small document, and the lookup answers
+    /// without it.
+    /// </summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
 }

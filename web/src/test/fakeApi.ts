@@ -60,11 +60,22 @@ type State = {
   aiAvailabilityDown: boolean;
   /** Every Suggest and Review body, oldest first. */
   aiRequests: AiRequestBody[];
-  /** What every request is answered with: a status refusing it, a script, or a stream a test drives. */
-  aiAnswer: { refuse: number } | { events: AiStreamEvent[] } | { held: HeldAnswer };
+  /**
+   * What every request is answered with: a status refusing it, no answer at all (the network
+   * failed), a script, or a stream a test drives.
+   */
+  aiAnswer: { refuse: number } | { unreachable: true } | { events: AiStreamEvent[] } | { held: HeldAnswer };
+  /** Suggest and Review requests the page cancelled while they were answered. */
+  aiAborted: number;
 };
 
-type HeldAnswer = { send: (event: AiStreamEvent) => void; end: () => void; attach: (controller: ReadableStreamDefaultController) => void };
+type HeldAnswer = {
+  send: (event: AiStreamEvent) => void;
+  end: () => void;
+  /** The connection is lost: the stream errors rather than ending. */
+  reset: () => void;
+  attach: (controller: ReadableStreamDefaultController) => void;
+};
 
 const encoder = new TextEncoder();
 const line = (event: AiStreamEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
@@ -72,11 +83,12 @@ const line = (event: AiStreamEvent) => encoder.encode(`${JSON.stringify(event)}\
 /** A stream a test writes to once the page has asked; what is sent before then waits. */
 const heldAnswer = (): HeldAnswer => {
   let controller: ReadableStreamDefaultController | null = null;
-  const queued: (AiStreamEvent | "end")[] = [];
+  const queued: (AiStreamEvent | "end" | "reset")[] = [];
   const flush = () => {
     if (!controller) return;
     for (const item of queued.splice(0)) {
       if (item === "end") controller.close();
+      else if (item === "reset") controller.error(new TypeError("network error"));
       else controller.enqueue(line(item));
     }
   };
@@ -87,6 +99,10 @@ const heldAnswer = (): HeldAnswer => {
     },
     end: () => {
       queued.push("end");
+      flush();
+    },
+    reset: () => {
+      queued.push("reset");
       flush();
     },
     attach: (attached) => {
@@ -187,9 +203,11 @@ const freshState = (): State => ({
   aiAvailabilityDown: false,
   aiRequests: [],
   aiAnswer: { events: [] },
+  aiAborted: 0,
 });
 
 const AI_DAILY_LIMIT = 10;
+const AI_RESETS_AT = "2026-12-12T00:00:00.000Z";
 let state = freshState();
 
 const problem = (status: number, title: string, extra: object = {}) =>
@@ -298,9 +316,15 @@ const handlers = [
     const body = (await request.json()) as AiRequestBody;
     state.aiRequests.push(body);
     const answer = state.aiAnswer;
-    if ("refuse" in answer) return problem(answer.refuse, "Refused");
+    if ("unreachable" in answer) return HttpResponse.error();
+    if ("refuse" in answer) {
+      return answer.refuse === 429
+        ? problem(429, "Too Many Requests", { resetsAt: AI_RESETS_AT })
+        : problem(answer.refuse, "Refused");
+    }
     if (!("found" in lookUp(String(params.ticker)))) return problem(404, "Not Found");
     state.aiUsed++;
+    request.signal.addEventListener("abort", () => state.aiAborted++);
     const stream = new ReadableStream({
       start(controller) {
         if ("held" in answer) return answer.held.attach(controller);
@@ -565,6 +589,19 @@ export const fakeApi = {
     state.aiAnswer = { refuse: status };
   },
 
+  /** Every Suggest and Review request fails before any answer arrives, as when the network is down. */
+  failAiNetwork() {
+    state.aiAnswer = { unreachable: true };
+  },
+
+  /** When a refused request's day of requests resets: the 429 says so. */
+  aiResetsAt: AI_RESETS_AT,
+
+  /** How many Suggest and Review requests the page has cancelled mid-answer. */
+  aiAborted() {
+    return state.aiAborted;
+  },
+
   /** Every Suggest and Review request is answered with these events, and nothing else. */
   answerAiWith(events: AiStreamEvent[]) {
     state.aiAnswer = { events };
@@ -574,7 +611,7 @@ export const fakeApi = {
   holdAiAnswer() {
     const held = heldAnswer();
     state.aiAnswer = { held };
-    return { send: held.send, end: held.end };
+    return { send: held.send, end: held.end, reset: held.reset };
   },
 
   aiProposal,

@@ -217,12 +217,12 @@ describe("a Suggestion", () => {
 
   it("fails with a plain message, no proposal and the form untouched, when the answer fails", async () => {
     fakeApi.seedUser();
-    fakeApi.answerAiWith([{ type: "summary", text: "Apple's growth " }, { type: "failed" }]);
+    fakeApi.answerAiWith([{ type: "summary", text: "Apple's growth " }, { type: "failed", reason: "error" }]);
     const user = await calculatorFor("AAPL");
 
     await user.click(suggest());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/the suggestion could not be completed/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/the answer stopped partway/i);
     expect(screen.queryByRole("button", { name: "Accept all" })).not.toBeInTheDocument();
     expect(field(/bull revenue growth/i)).not.toHaveAccessibleDescription();
     expect(field(/bull revenue growth/i)).toHaveValue("12");
@@ -230,7 +230,7 @@ describe("a Suggestion", () => {
 
   it("fails with a plain message when it is refused before the model", async () => {
     fakeApi.seedUser();
-    fakeApi.refuseAi(503);
+    fakeApi.refuseAi(500);
     const user = await calculatorFor("AAPL");
 
     await user.click(suggest());

@@ -1,9 +1,12 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Compass.Api.Ai;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Compass.Api.Tests;
 
@@ -43,6 +46,88 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         var bullMultiple = Assert.Single(figures, f => f.GetProperty("scenario").GetString() == "bull" && f.GetProperty("guess").GetString() == "exitMultiple");
         Assert.Equal(30, bullMultiple.GetProperty("value").GetDouble());
         Assert.Equal("pe", bullMultiple.GetProperty("multipleKind").GetString());
+    }
+
+    [Fact]
+    public async Task The_stream_reports_its_steps_before_any_prose_and_nothing_of_the_search()
+    {
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.Complete(), Searched));
+
+        var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events();
+
+        var steps = events.TakeWhile(e => e.Type() != "summary").ToList();
+        Assert.All(steps, e => Assert.Equal("step", e.Type()));
+        Assert.Equal(["filedFigures", "searching", "readingResults", "writing"], steps.Select(e => e.GetProperty("step").GetString()));
+        Assert.All(steps, e => Assert.Equal(["type", "step"], e.EnumerateObject().Select(p => p.Name)));
+        Assert.DoesNotContain(events.Skip(steps.Count), e => e.Type() == "step");
+    }
+
+    [Fact]
+    public async Task A_model_silent_past_the_keep_alive_interval_still_has_bytes_reach_the_client_within_it()
+    {
+        var clock = new TimerWatchingClock(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var model = new HeldAiModel(ScriptedAnswer.Complete());
+        var client = await SignedInClient(model, s => s.UseClock(clock), keepAliveSeconds: 10);
+
+        using var response = await client.SendAsync(SuggestionRequest("AAPL"), HttpCompletionOption.ResponseHeadersRead);
+        using var stream = new StreamReader(await response.Content.ReadAsStreamAsync());
+        Assert.Equal("step", (await NextEvent(stream)).Type());
+        await model.Asked;
+
+        for (var interval = 0; interval < 3; interval++)
+        {
+            var next = NextEvent(stream);
+            // The bytes of the last write can arrive before the server notes when it wrote them; once
+            // it is waiting out the next interval, it has, so the clock moves on only then.
+            await clock.TimerStarted.WaitAsync(TimeSpan.FromSeconds(10));
+            clock.Advance(TimeSpan.FromSeconds(10));
+            Assert.Equal("keepAlive", (await next.WaitAsync(TimeSpan.FromSeconds(10))).Type());
+        }
+
+        model.Release();
+        var rest = (await stream.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("proposal", JsonSerializer.Deserialize<JsonElement>(rest[^1]).Type());
+    }
+
+    [Fact]
+    public async Task A_keep_alive_interval_of_zero_still_lets_the_answer_through()
+    {
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.Complete()), keepAliveSeconds: 0);
+
+        var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events().WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal("proposal", events[^1].Type());
+    }
+
+    [Fact]
+    public async Task Writes_as_slow_as_the_keep_alive_interval_do_not_hold_back_an_answer_that_is_ready()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.Complete()), s => s.UseClock(clock), keepAliveSeconds: 10);
+        // Every reading of the clock finds the interval gone, as it would if each write took that long.
+        clock.AutoAdvanceAmount = TimeSpan.FromSeconds(10);
+
+        var response = await client.AskForSuggestion("AAPL", EveryHorizon).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal("proposal", (await response.Events())[^1].Type());
+    }
+
+    [Fact]
+    public async Task Leaving_mid_answer_cancels_the_model_call_and_logs_no_error()
+    {
+        var model = new HeldAiModel(ScriptedAnswer.Complete());
+        var logs = new CapturedLogs();
+        var client = await SignedInClient(model, s => s.AddSingleton<ILoggerProvider>(logs));
+        logs.Errors.Clear();
+
+        var response = await client.SendAsync(SuggestionRequest("AAPL"), HttpCompletionOption.ResponseHeadersRead);
+        await model.Asked;
+
+        response.Dispose();
+
+        await model.Abandoned.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(200);
+        Assert.Empty(logs.Errors);
     }
 
     [Fact]
@@ -100,6 +185,48 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events();
         Assert.Equal("failed", events[^1].Type());
         Assert.Equal(9, await Remaining(client));
+    }
+
+    public static TheoryData<string, IAiModel, string, bool> Failures => new()
+    {
+        { "failing as it is asked, before any answer exists", new UnaskableAiModel(), "error", false },
+        { "failing before the model gave anything", new ScriptedAiModel(ScriptedAnswer.Complete()) { FailAfter = 0 }, "error", false },
+        { "failing to close once the whole answer was given", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete())), "error", true },
+        { "failing partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { FailAfter = 4 }, "error", true },
+        { "declining before it wrote anything", new ScriptedAiModel(ScriptedAnswer.Complete()) { DeclineAfter = 0 }, "declined", false },
+        { "saying it cannot be reached right now, as when the month's limit is spent", new ScriptedAiModel(ScriptedAnswer.Complete()) { Unavailable = true }, "unavailable", false },
+        { "declining partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { DeclineAfter = 4 }, "declined", true },
+        { "declining, then failing to close", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete()) { DeclineAfter = 0 }), "declined", false },
+        { "saying it cannot be reached, then failing to close", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete()) { Unavailable = true }), "unavailable", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public async Task A_model_that_fails_or_declines_ends_the_stream_in_a_failure_saying_which(
+        string why, IAiModel model, string reason, bool prose)
+    {
+        var client = await SignedInClient(model);
+
+        var response = await client.AskForSuggestion("AAPL", EveryHorizon);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var events = await response.Events();
+        Assert.Equal("filedFigures", events[0].GetProperty("step").GetString());
+        Assert.Equal(prose, events.Any(e => e.Type() == "summary"));
+        Assert.DoesNotContain(events, e => e.Type() == "proposal");
+        Assert.True(events[^1].Type() == "failed", $"A model {why} ends the stream in a failure.");
+        Assert.Equal(reason, events[^1].GetProperty("reason").GetString());
+        Assert.Equal(9, await Remaining(client));
+    }
+
+    [Fact]
+    public async Task An_answer_that_fails_the_check_ends_in_a_failure_of_reason_error()
+    {
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Skip(1))));
+
+        var events = await (await client.AskForSuggestion("AAPL", EveryHorizon)).Events();
+
+        Assert.Equal(("failed", "error"), (events[^1].Type(), events[^1].GetProperty("reason").GetString()));
     }
 
     [Fact]
@@ -358,20 +485,33 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         Assert.Equal(10, await Remaining(client));
     }
 
-    private async Task<HttpClient> SignedInClient(IAiModel model, Action<IServiceCollection>? services = null)
+    private async Task<HttpClient> SignedInClient(IAiModel model, Action<IServiceCollection>? services = null, int? keepAliveSeconds = null)
     {
         var client = factory
-            .WithWebHostBuilder(builder => builder
-                .UseSetting(ClaudeOptions.ApiKeySetting, "not-a-real-key")
-                .ConfigureTestServices(s =>
+            .WithWebHostBuilder(builder =>
+            {
+                builder
+                    .UseSetting(ClaudeOptions.ApiKeySetting, "not-a-real-key")
+                    .ConfigureTestServices(s =>
+                    {
+                        s.AddSingleton<IAiModel>(model);
+                        services?.Invoke(s);
+                    });
+                if (keepAliveSeconds is { } seconds)
                 {
-                    s.AddSingleton<IAiModel>(model);
-                    services?.Invoke(s);
-                }))
+                    builder.UseSetting($"{ClaudeOptions.SectionName}:{nameof(ClaudeOptions.KeepAliveSeconds)}", seconds.ToString(CultureInfo.InvariantCulture));
+                }
+            })
             .CreateBrowserLikeClient();
         await client.RegisterNewUser();
         return client;
     }
+
+    private static HttpRequestMessage SuggestionRequest(string ticker) =>
+        new(HttpMethod.Post, $"/api/ai/{ticker}/requests") { Content = JsonContent.Create(new { kind = "suggestion", horizons = EveryHorizon }) };
+
+    private static async Task<JsonElement> NextEvent(StreamReader stream) =>
+        JsonSerializer.Deserialize<JsonElement>(await stream.ReadLineAsync() ?? throw new EndOfStreamException());
 
     private static async Task<int> Remaining(HttpClient client) =>
         (await (await client.GetAsync("/api/ai/AAPL/availability")).Body()).GetProperty("remaining").GetInt32();
@@ -415,19 +555,161 @@ public sealed class ScriptedAiModel(string answer, IReadOnlyList<string>? search
     /// <summary>Throw after this many pieces have been given; never, if null.</summary>
     public int? FailAfter { get; init; }
 
+    /// <summary>Decline, as a <c>refusal</c> stop reason does, after this many pieces; never, if null.</summary>
+    public int? DeclineAfter { get; init; }
+
+    /// <summary>Say it cannot be reached right now, as when the month's limit is spent, and give nothing.</summary>
+    public bool Unavailable { get; init; }
+
     public async IAsyncEnumerable<AiModelEvent> AnswerAsync(
         AiModelRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         Requests.Add(request);
-        if (searched is not null) yield return new AiModelEvent.Searched(searched);
+        if (Unavailable)
+        {
+            yield return new AiModelEvent.Unavailable();
+            yield break;
+        }
+        if (searched is not null)
+        {
+            yield return new AiModelEvent.Searching();
+            yield return new AiModelEvent.Searched(searched);
+        }
         var given = 0;
         for (var at = 0; at < answer.Length; at += 7)
         {
+            if (given == DeclineAfter)
+            {
+                yield return new AiModelEvent.Declined();
+                yield break;
+            }
             if (given++ == FailAfter) throw new HttpRequestException("The model went away.");
             await Task.Yield();
             yield return new AiModelEvent.Text(answer.Substring(at, Math.Min(7, answer.Length - at)));
         }
         if (given == FailAfter) throw new HttpRequestException("The model went away.");
+    }
+}
+
+/// <summary>
+/// A fake clock that says each time a timer is started on it, so a test can move it on only once
+/// the code under test is waiting for it.
+/// </summary>
+public sealed class TimerWatchingClock(FakeTimeProvider clock) : TimeProvider
+{
+    private readonly SemaphoreSlim _timersStarted = new(0);
+
+    /// <summary>Done once a timer not yet waited for has been started.</summary>
+    public Task TimerStarted => _timersStarted.WaitAsync();
+
+    public void Advance(TimeSpan delta) => clock.Advance(delta);
+
+    public override DateTimeOffset GetUtcNow() => clock.GetUtcNow();
+
+    public override long GetTimestamp() => clock.GetTimestamp();
+
+    public override long TimestampFrequency => clock.TimestampFrequency;
+
+    public override TimeZoneInfo LocalTimeZone => clock.LocalTimeZone;
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = clock.CreateTimer(callback, state, dueTime, period);
+        _timersStarted.Release();
+        return timer;
+    }
+}
+
+/// <summary>
+/// The AI model port saying nothing at all, as the model does while it thinks and searches, until
+/// the test releases it; then the whole answer at once.
+/// </summary>
+public sealed class HeldAiModel(string answer) : IAiModel
+{
+    private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _abandoned = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Done once the port has been handed a request.</summary>
+    public Task Asked => _asked.Task;
+
+    /// <summary>Done once the request it was handed has been cancelled.</summary>
+    public Task Abandoned => _abandoned.Task;
+
+    public void Release() => _released.TrySetResult();
+
+    public async IAsyncEnumerable<AiModelEvent> AnswerAsync(
+        AiModelRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        _asked.TrySetResult();
+        try
+        {
+            await _released.Task.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            _abandoned.TrySetResult();
+            throw;
+        }
+        yield return new AiModelEvent.Text(answer);
+    }
+}
+
+/// <summary>
+/// The AI model port failing the moment it is asked, before it hands back anything to read, as a
+/// port that checks its request before it streams can.
+/// </summary>
+public sealed class UnaskableAiModel : IAiModel
+{
+    public IAsyncEnumerable<AiModelEvent> AnswerAsync(AiModelRequest request, CancellationToken cancellationToken) =>
+        throw new HttpRequestException("The model could not be reached.");
+}
+
+/// <summary>Another port's answer, given whole, that then fails as it is closed.</summary>
+public sealed class UnclosableAiModel(IAiModel inner) : IAiModel
+{
+    public IAsyncEnumerable<AiModelEvent> AnswerAsync(AiModelRequest request, CancellationToken cancellationToken) =>
+        new Answer(inner.AnswerAsync(request, cancellationToken));
+
+    private sealed class Answer(IAsyncEnumerable<AiModelEvent> inner) : IAsyncEnumerable<AiModelEvent>
+    {
+        public IAsyncEnumerator<AiModelEvent> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>
+            new Events(inner.GetAsyncEnumerator(cancellationToken));
+    }
+
+    private sealed class Events(IAsyncEnumerator<AiModelEvent> inner) : IAsyncEnumerator<AiModelEvent>
+    {
+        public AiModelEvent Current => inner.Current;
+
+        public ValueTask<bool> MoveNextAsync() => inner.MoveNextAsync();
+
+        public async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync();
+            throw new HttpRequestException("The model's connection failed to close.");
+        }
+    }
+}
+
+/// <summary>Every log entry of Error or above the host writes.</summary>
+public sealed class CapturedLogs : ILoggerProvider
+{
+    public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
+
+    public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+    public void Dispose() { }
+
+    private sealed class Logger(CapturedLogs logs, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) logs.Errors.Enqueue($"{category}: {formatter(state, exception)} {exception}");
+        }
     }
 }
 
