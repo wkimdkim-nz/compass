@@ -65,7 +65,7 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
     [Fact]
     public async Task A_model_silent_past_the_keep_alive_interval_still_has_bytes_reach_the_client_within_it()
     {
-        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var clock = new TimerWatchingClock(new FakeTimeProvider(DateTimeOffset.UtcNow));
         var model = new HeldAiModel(ScriptedAnswer.Complete());
         var client = await SignedInClient(model, s => s.UseClock(clock), keepAliveSeconds: 10);
 
@@ -77,6 +77,9 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         for (var interval = 0; interval < 3; interval++)
         {
             var next = NextEvent(stream);
+            // The bytes of the last write can arrive before the server notes when it wrote them; once
+            // it is waiting out the next interval, it has, so the clock moves on only then.
+            await clock.TimerStarted.WaitAsync(TimeSpan.FromSeconds(10));
             clock.Advance(TimeSpan.FromSeconds(10));
             Assert.Equal("keepAlive", (await next.WaitAsync(TimeSpan.FromSeconds(10))).Type());
         }
@@ -585,6 +588,35 @@ public sealed class ScriptedAiModel(string answer, IReadOnlyList<string>? search
             yield return new AiModelEvent.Text(answer.Substring(at, Math.Min(7, answer.Length - at)));
         }
         if (given == FailAfter) throw new HttpRequestException("The model went away.");
+    }
+}
+
+/// <summary>
+/// A fake clock that says each time a timer is started on it, so a test can move it on only once
+/// the code under test is waiting for it.
+/// </summary>
+public sealed class TimerWatchingClock(FakeTimeProvider clock) : TimeProvider
+{
+    private readonly SemaphoreSlim _timersStarted = new(0);
+
+    /// <summary>Done once a timer not yet waited for has been started.</summary>
+    public Task TimerStarted => _timersStarted.WaitAsync();
+
+    public void Advance(TimeSpan delta) => clock.Advance(delta);
+
+    public override DateTimeOffset GetUtcNow() => clock.GetUtcNow();
+
+    public override long GetTimestamp() => clock.GetTimestamp();
+
+    public override long TimestampFrequency => clock.TimestampFrequency;
+
+    public override TimeZoneInfo LocalTimeZone => clock.LocalTimeZone;
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = clock.CreateTimer(callback, state, dueTime, period);
+        _timersStarted.Release();
+        return timer;
     }
 }
 
