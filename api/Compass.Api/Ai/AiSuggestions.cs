@@ -172,7 +172,20 @@ public sealed class AiSuggestions(
             }
             finally
             {
-                await CloseAsync();
+                // Reached here still open only after a terminal failure was written, or once the
+                // user left: a port that fails as it closes must not abort the stream after it.
+                try
+                {
+                    await CloseAsync();
+                }
+                catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogError(failure, "The AI model's answer for {Ticker} failed to close.", request.Ticker);
+                }
+                catch (Exception)
+                {
+                    // The user left: nobody is reading.
+                }
             }
 
             if (AiAnswer.Check(reader.Document, request.Horizons, allowed, searched) is not { } checkedAnswer)

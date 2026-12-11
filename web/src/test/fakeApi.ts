@@ -69,7 +69,13 @@ type State = {
   aiAborted: number;
 };
 
-type HeldAnswer = { send: (event: AiStreamEvent) => void; end: () => void; attach: (controller: ReadableStreamDefaultController) => void };
+type HeldAnswer = {
+  send: (event: AiStreamEvent) => void;
+  end: () => void;
+  /** The connection is lost: the stream errors rather than ending. */
+  reset: () => void;
+  attach: (controller: ReadableStreamDefaultController) => void;
+};
 
 const encoder = new TextEncoder();
 const line = (event: AiStreamEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
@@ -77,11 +83,12 @@ const line = (event: AiStreamEvent) => encoder.encode(`${JSON.stringify(event)}\
 /** A stream a test writes to once the page has asked; what is sent before then waits. */
 const heldAnswer = (): HeldAnswer => {
   let controller: ReadableStreamDefaultController | null = null;
-  const queued: (AiStreamEvent | "end")[] = [];
+  const queued: (AiStreamEvent | "end" | "reset")[] = [];
   const flush = () => {
     if (!controller) return;
     for (const item of queued.splice(0)) {
       if (item === "end") controller.close();
+      else if (item === "reset") controller.error(new TypeError("network error"));
       else controller.enqueue(line(item));
     }
   };
@@ -92,6 +99,10 @@ const heldAnswer = (): HeldAnswer => {
     },
     end: () => {
       queued.push("end");
+      flush();
+    },
+    reset: () => {
+      queued.push("reset");
       flush();
     },
     attach: (attached) => {
@@ -600,7 +611,7 @@ export const fakeApi = {
   holdAiAnswer() {
     const held = heldAnswer();
     state.aiAnswer = { held };
-    return { send: held.send, end: held.end };
+    return { send: held.send, end: held.end, reset: held.reset };
   },
 
   aiProposal,

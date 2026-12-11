@@ -139,6 +139,19 @@ describe("a failed Suggestion", () => {
     expectFormUntouched();
   });
 
+  it("keeps the reason the server gave when the connection is lost after it", async () => {
+    fakeApi.seedUser();
+    const held = fakeApi.holdAiAnswer();
+    const user = await calculatorFor("AAPL");
+
+    await user.click(suggest());
+    held.send({ type: "failed", reason: "declined" });
+    held.reset();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/the ai model declined to answer this request/i);
+    expectFormUntouched();
+  });
+
   it("says Suggest and Review are unavailable right now when the stream fails as unavailable", async () => {
     fakeApi.seedUser();
     fakeApi.answerAiWith([{ type: "step", step: "filedFigures" }, { type: "failed", reason: "unavailable" }]);

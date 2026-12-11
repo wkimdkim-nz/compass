@@ -193,6 +193,8 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         { "declining before it wrote anything", new ScriptedAiModel(ScriptedAnswer.Complete()) { DeclineAfter = 0 }, "declined", false },
         { "saying it cannot be reached right now, as when the month's limit is spent", new ScriptedAiModel(ScriptedAnswer.Complete()) { Unavailable = true }, "unavailable", false },
         { "declining partway through the summary", new ScriptedAiModel(ScriptedAnswer.Complete(summary: "Apple grows steadily, and more.")) { DeclineAfter = 4 }, "declined", true },
+        { "declining, then failing to close", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete()) { DeclineAfter = 0 }), "declined", false },
+        { "saying it cannot be reached, then failing to close", new UnclosableAiModel(new ScriptedAiModel(ScriptedAnswer.Complete()) { Unavailable = true }), "unavailable", false },
     };
 
     [Theory]

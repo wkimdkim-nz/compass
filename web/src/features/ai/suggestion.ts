@@ -177,8 +177,9 @@ export function useSuggestion(ticker: string) {
         // A stream that ends with no terminal event has failed as surely as one that says so.
         setState(ended ?? failed());
       } catch {
-        // Aborted only when the page is left or the answer dismissed: nobody is waiting for it.
-        if (!controller.signal.aborted) setState(failed());
+        // Aborted only when the page is left or the answer dismissed: nobody is waiting for it. A
+        // terminal event already read stands: a connection lost after it cannot change the answer.
+        if (!controller.signal.aborted) setState(ended ?? failed());
       } finally {
         running.current = null;
       }
