@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Compass.Api.MarketData;
@@ -20,6 +21,8 @@ namespace Compass.Api.Tests;
 public class TickerLookupPortsTests(CompassApiFactory factory) : IClassFixture<CompassApiFactory>
 {
     private const int Precision = 12;
+
+    private const string ShortTimeout = "00:00:00.2";
 
     private static readonly Fundamentals AnyCompany = new(100, 10, 0.1, 50, new DateOnly(2025, 12, 31), []);
 
@@ -283,6 +286,52 @@ public class TickerLookupPortsTests(CompassApiFactory factory) : IClassFixture<C
         await AssertNothingLeaked(response);
     }
 
+    /// <summary>
+    /// A cold lookup fetches before its first byte, and CloudFront drops an origin silent for 30
+    /// seconds: two EDGAR requests and one to Finnhub must fit inside that with room to spare.
+    /// </summary>
+    [Fact]
+    public void A_cold_lookup_at_the_default_timeouts_answers_well_inside_CloudFronts_30_seconds()
+    {
+        var worstCase = 2 * new EdgarOptions().Timeout + new FinnhubOptions().Timeout;
+
+        Assert.True(worstCase <= TimeSpan.FromSeconds(25), $"A cold lookup could take {worstCase}.");
+    }
+
+    [Fact]
+    public async Task When_EDGAR_does_not_answer_in_time_the_lookup_is_the_503_of_EDGAR_being_down()
+    {
+        var client = await SignedInClient(
+            services => services.UseEdgarNetwork(new SilentUpstream()),
+            settings: new() { [$"{EdgarOptions.SectionName}:{nameof(EdgarOptions.Timeout)}"] = ShortTimeout });
+
+        var elapsed = Stopwatch.StartNew();
+        var response = await client.GetAsync("/api/tickers/AAPL");
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(10), $"The lookup waited {elapsed.Elapsed}.");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await AssertNothingLeaked(response);
+    }
+
+    [Fact]
+    public async Task When_Finnhub_does_not_answer_in_time_the_lookup_is_the_partial_200()
+    {
+        var client = await SignedInClient(
+            services => services.UseRecordedEdgar().UseFinnhub(new SilentUpstream()),
+            finnhubKey: "the-configured-key",
+            settings: new() { [$"{FinnhubOptions.SectionName}:{nameof(FinnhubOptions.Timeout)}"] = ShortTimeout });
+
+        var elapsed = Stopwatch.StartNew();
+        var response = await client.GetAsync("/api/tickers/AAPL");
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(10), $"The lookup waited {elapsed.Elapsed}.");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Body();
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("baseFacts").GetProperty("currentPrice").ValueKind);
+        Assert.Equal(["currentPrice"], body.GetProperty("missing").EnumerateArray().Select(m => m.GetString()));
+        await AssertNothingLeaked(response);
+    }
+
     /// <summary>The SEC writes a share class BRK-B; Finnhub, by its documentation, BRK.B.</summary>
     [Fact]
     public async Task The_Finnhub_adapter_asks_for_a_share_class_the_way_Finnhub_writes_it()
@@ -385,12 +434,17 @@ public class TickerLookupPortsTests(CompassApiFactory factory) : IClassFixture<C
     }
 
     /// <param name="finnhubKey">Given, the host resolves the quote port to the real Finnhub adapter, as a deployed task does.</param>
-    private async Task<HttpClient> SignedInClient(Action<IServiceCollection> ports, string? finnhubKey = null)
+    /// <param name="settings">Further configuration for the host, by key.</param>
+    private async Task<HttpClient> SignedInClient(
+        Action<IServiceCollection> ports,
+        string? finnhubKey = null,
+        Dictionary<string, string>? settings = null)
     {
         var client = factory
             .WithWebHostBuilder(builder =>
             {
                 if (finnhubKey is not null) builder.UseSetting(FinnhubOptions.ApiKeySetting, finnhubKey);
+                foreach (var (key, value) in settings ?? []) builder.UseSetting(key, value);
                 builder.ConfigureTestServices(ports);
             })
             .CreateBrowserLikeClient();
@@ -403,15 +457,18 @@ public class TickerLookupPortsTests(CompassApiFactory factory) : IClassFixture<C
 public static class TestPorts
 {
     /// <summary>The real EDGAR adapter, with the network answered from the recorded documents.</summary>
-    public static IServiceCollection UseRecordedEdgar(this IServiceCollection services, RecordedEdgar? edgar = null)
+    public static IServiceCollection UseRecordedEdgar(this IServiceCollection services, RecordedEdgar? edgar = null) =>
+        services.UseEdgarNetwork(edgar ?? new RecordedEdgar());
+
+    /// <summary>The real EDGAR adapter, with the network replaced by the one given.</summary>
+    public static IServiceCollection UseEdgarNetwork(this IServiceCollection services, HttpMessageHandler network)
     {
-        edgar ??= new RecordedEdgar();
-        services.AddHttpClient<EdgarClient>().ConfigurePrimaryHttpMessageHandler(() => edgar);
+        services.AddHttpClient<EdgarClient>().ConfigurePrimaryHttpMessageHandler(() => network);
         return services.AddTransient<IFundamentalsSource, EdgarFundamentalsSource>();
     }
 
     /// <summary>The real Finnhub adapter, which the host registers once it has a key, with the network made up.</summary>
-    public static IServiceCollection UseFinnhub(this IServiceCollection services, FakeFinnhub finnhub)
+    public static IServiceCollection UseFinnhub(this IServiceCollection services, HttpMessageHandler finnhub)
     {
         services.AddHttpClient(FinnhubQuoteSource.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => finnhub);
         return services;
@@ -498,6 +555,19 @@ public sealed class FakeFinnhub : HttpMessageHandler
             request.RequestUri!.ToString(),
             request.Headers.TryGetValues("X-Finnhub-Token", out var token) ? string.Join(",", token) : null));
         return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(Body) });
+    }
+}
+
+/// <summary>
+/// A provider that takes far longer to answer than any timeout a test sets, and that does answer
+/// in the end, so that a timeout which does not apply fails a test rather than hanging it.
+/// </summary>
+public sealed class SilentUpstream : HttpMessageHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"c":1}""") };
     }
 }
 

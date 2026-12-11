@@ -18,17 +18,34 @@ public sealed class EdgarClient(HttpClient http)
 
     private static string CompanyFactsUrl(long cik) => $"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:D10}.json";
 
-    public async Task<EdgarTickerMap> GetTickerMapAsync(CancellationToken cancellationToken) =>
-        Read(await http.GetStringAsync(TickerFileUrl, cancellationToken), EdgarTickerMap.Parse);
+    public Task<EdgarTickerMap> GetTickerMapAsync(CancellationToken cancellationToken) =>
+        WithinTimeout(async () => Read(await http.GetStringAsync(TickerFileUrl, cancellationToken), EdgarTickerMap.Parse));
 
     /// <summary>Null when EDGAR holds no XBRL facts for the company, which it answers with a 404.</summary>
-    public async Task<CompanyFacts?> GetCompanyFactsAsync(long cik, CancellationToken cancellationToken)
-    {
-        using var response = await http.GetAsync(CompanyFactsUrl(cik), cancellationToken);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+    public Task<CompanyFacts?> GetCompanyFactsAsync(long cik, CancellationToken cancellationToken) =>
+        WithinTimeout(async () =>
+        {
+            using var response = await http.GetAsync(CompanyFactsUrl(cik), cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound) return null;
 
-        response.EnsureSuccessStatusCode();
-        return Read(await response.Content.ReadAsStringAsync(cancellationToken), CompanyFacts.Parse);
+            response.EnsureSuccessStatusCode();
+            return Read(await response.Content.ReadAsStringAsync(cancellationToken), CompanyFacts.Parse);
+        });
+
+    /// <summary>
+    /// HttpClient reports its own timeout as a cancellation, which a caller would take for its own
+    /// request being abandoned; EDGAR being too slow is an outage like any other.
+    /// </summary>
+    private static async Task<T> WithinTimeout<T>(Func<Task<T>> request)
+    {
+        try
+        {
+            return await request();
+        }
+        catch (TaskCanceledException timedOut) when (timedOut.InnerException is TimeoutException)
+        {
+            throw new HttpRequestException("SEC EDGAR did not answer in time.", timedOut);
+        }
     }
 
     private static T Read<T>(string json, Func<string, T> parse)
@@ -55,7 +72,9 @@ public static class EdgarClientRegistration
         services
             .AddHttpClient<EdgarClient>((provider, http) =>
             {
-                var contact = provider.GetRequiredService<IOptions<EdgarOptions>>().Value.ContactEmail;
+                var options = provider.GetRequiredService<IOptions<EdgarOptions>>().Value;
+                http.Timeout = options.Timeout;
+                var contact = options.ContactEmail;
                 // The SEC's documented format is "name contact@address". An address is not a valid
                 // product token, so the header is set without the validation that would reject it.
                 http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"Compass {contact}");

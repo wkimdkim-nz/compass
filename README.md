@@ -117,6 +117,12 @@ export Edgar__ContactEmail=<you@example.com>
 `dotnet user-secrets remove "Finnhub:ApiKey"` and `unset Edgar__ContactEmail` go back to the stubs.
 The test suite pins both absent and never calls a provider, whatever the machine holds.
 
+Each request to a provider gives up after a bound, so that a cold lookup (up to two EDGAR requests
+and one to Finnhub) answers well inside CloudFront's 30-second origin timeout: `Edgar:Timeout`,
+8 seconds, and `Finnhub:Timeout`, 5 seconds, both optional and written as a `TimeSpan`
+(`00:00:08`). A request that runs out of time counts as that provider being down: a 503 for EDGAR,
+a 200 without the price for Finnhub.
+
 ### The Claude key (optional everywhere)
 
 Suggest and Review (ADR 0012) need a Claude API key, `Claude:ApiKey`, from `dotnet user-secrets`

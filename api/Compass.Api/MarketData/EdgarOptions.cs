@@ -13,4 +13,11 @@ public sealed class EdgarOptions
     public const string ContactEmailSetting = $"{SectionName}:{nameof(ContactEmail)}";
 
     public string? ContactEmail { get; set; }
+
+    /// <summary>
+    /// How long one request to EDGAR may take, body included, before it counts as EDGAR being down.
+    /// A cold lookup makes two of them and one to Finnhub before its first byte, and CloudFront
+    /// gives up on a silent origin at 30 seconds, so the three together stay well inside that.
+    /// </summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(8);
 }
