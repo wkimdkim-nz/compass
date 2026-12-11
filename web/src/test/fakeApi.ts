@@ -112,11 +112,12 @@ const CALL_TRANSCRIPT = "https://www.fool.com/earnings/call-transcripts/2026/10/
  * sources; Bull's exit multiple on general knowledge; every other figure on the filed figures.
  */
 const aiProposal = (
-  horizons: ProposalEvent["horizons"] = { bear: 5, base: 5, bull: 5 },
+  { horizons, horizonFrom }: Pick<ProposalEvent, "horizons" | "horizonFrom"> = resolveHorizons({ bear: 5, base: 5, bull: 5 }),
   { noRecentSources = false }: { noRecentSources?: boolean } = {},
 ): ProposalEvent => ({
   type: "proposal",
   horizons,
+  horizonFrom,
   noRecentSources,
   figures: (
     [
@@ -151,11 +152,23 @@ const aiProposal = (
   ),
 });
 
-/** As the API's `Horizons.Resolve`: Base's, else the first present, else 5. */
-const resolveHorizons = (sent: AiRequestBody["horizons"]): ProposalEvent["horizons"] => {
-  const fallback = sent.base ?? sent.bear ?? sent.bull ?? 5;
-  return { bear: sent.bear ?? fallback, base: sent.base ?? fallback, bull: sent.bull ?? fallback };
-};
+/** As the API's `Horizons.Resolve`: Base's, else the first present, else 5, and where each came from. */
+function resolveHorizons(sent: AiRequestBody["horizons"]): Pick<ProposalEvent, "horizons" | "horizonFrom"> {
+  const donors = (["base", "bear", "bull"] as const).flatMap((name) => {
+    const years = sent[name];
+    return years !== null ? [{ years, from: name }] : [];
+  });
+  const fallback = donors[0] ?? { years: 5, from: "default" as const };
+  const resolved = (name: ScenarioName) => {
+    const own = sent[name];
+    return own !== null ? { years: own, from: "own" as const } : fallback;
+  };
+  const [bear, base, bull] = [resolved("bear"), resolved("base"), resolved("bull")];
+  return {
+    horizons: { bear: bear.years, base: base.years, bull: bull.years },
+    horizonFrom: { bear: bear.from, base: base.from, bull: bull.from },
+  };
+}
 
 const freshState = (): State => ({
   users: [],

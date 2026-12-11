@@ -300,14 +300,34 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         var model = new ScriptedAiModel(ScriptedAnswer.Complete());
         var client = await SignedInClient(model);
 
-        var response = await client.PostAsync(
-            "/api/ai/AAPL/requests",
-            new StringContent($$"""{ "kind": "suggestion", "horizons": {{sent}} }""", System.Text.Encoding.UTF8, "application/json"));
+        var response = await client.AskForSuggestion("AAPL", sent);
 
         var told = Assert.Single(model.Requests).Horizons;
         Assert.Equal((bear, @base, bull), (told["bear"], told["base"], told["bull"]));
         var sentBack = (await response.Events())[^1].GetProperty("horizons");
         Assert.Equal((bear, @base, bull), (sentBack.GetProperty("bear").GetInt32(), sentBack.GetProperty("base").GetInt32(), sentBack.GetProperty("bull").GetInt32()));
+    }
+
+    public static TheoryData<string, string, string, string> HorizonSources => new()
+    {
+        // Sent as JSON: a Scenario left out or null has no Horizon.
+        { """{ "bear": 3, "base": 7 }""", "own", "own", "base" },
+        { """{ "bear": null, "base": 7, "bull": 10 }""", "base", "own", "own" },
+        { """{ "bull": 4 }""", "bull", "bull", "own" },
+        { """{ "bear": 6, "bull": 4 }""", "own", "bear", "own" },
+        { """{}""", "default", "default", "default" },
+    };
+
+    [Theory]
+    [MemberData(nameof(HorizonSources))]
+    public async Task The_proposal_says_where_each_scenarios_horizon_came_from(string sent, string bear, string @base, string bull)
+    {
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.Complete()));
+
+        var response = await client.AskForSuggestion("AAPL", sent);
+
+        var from = (await response.Events())[^1].GetProperty("horizonFrom");
+        Assert.Equal((bear, @base, bull), (from.GetProperty("bear").GetString(), from.GetProperty("base").GetString(), from.GetProperty("bull").GetString()));
     }
 
     [Fact]
@@ -500,6 +520,12 @@ public static class AiRequests
 {
     public static Task<HttpResponseMessage> AskForSuggestion(this HttpClient client, string ticker, object horizons) =>
         client.PostAsJsonAsync($"/api/ai/{ticker}/requests", new { kind = "suggestion", horizons });
+
+    /// <summary>A request whose Horizons are written as JSON, so a Scenario can be left out or sent null.</summary>
+    public static Task<HttpResponseMessage> AskForSuggestion(this HttpClient client, string ticker, string horizonsJson) =>
+        client.PostAsync(
+            $"/api/ai/{ticker}/requests",
+            new StringContent($$"""{ "kind": "suggestion", "horizons": {{horizonsJson}} }""", System.Text.Encoding.UTF8, "application/json"));
 
     /// <summary>The stream's events, one JSON object a line, in the order they came.</summary>
     public static async Task<List<JsonElement>> Events(this HttpResponseMessage response)

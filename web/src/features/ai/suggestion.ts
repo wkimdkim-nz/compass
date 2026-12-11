@@ -33,10 +33,15 @@ export type ProposalEvent = {
   type: "proposal";
   /** Every Scenario's Horizon, as the server decided and told the model. */
   horizons: Record<ScenarioName, number>;
+  /** Where the server took each Horizon from: the request's own, another Scenario's, or the default. */
+  horizonFrom: Record<ScenarioName, HorizonSource>;
   figures: ProposedFigure[];
   /** No figure is sourced: the answer rests on the filed figures and general knowledge alone. */
   noRecentSources: boolean;
 };
+
+/** `own` is the Horizon the request carried for that Scenario; a Scenario's name, the one it took. */
+export type HorizonSource = "own" | ScenarioName | "default";
 
 /** Where a request is while nothing readable has arrived: the model reads, searches, then writes. */
 export type Step = "filedFigures" | "searching" | "readingResults" | "writing";
@@ -74,8 +79,6 @@ export type Answered = {
   status: "done";
   summary: string;
   proposal: ProposalEvent;
-  /** The Horizons the request carried, to say where the server's came from. */
-  asked: AiRequestBody["horizons"];
   taken: Taken;
 };
 
@@ -134,7 +137,7 @@ export function useSuggestion(ticker: string) {
           summary += event.text;
           setState({ status: "streaming", summary, step: null });
         } else if (event.type === "proposal") {
-          ended = { status: "done", summary, proposal: event, asked: body.horizons, taken: NOTHING_TAKEN };
+          ended = { status: "done", summary, proposal: event, taken: NOTHING_TAKEN };
         } else if (event.type === "failed") {
           ended = failed(event.reason);
         }
@@ -266,13 +269,6 @@ const sameHorizon = (proposal: ProposalEvent, name: ScenarioName, scenario: Scen
 const marked = ({ proposal, taken }: Answered, name: ScenarioName) =>
   proposal.figures.filter((figure) => figure.scenario === name && !taken.edited.has(keyOf(name, figure.guess)));
 
-/**
- * The Scenario whose Horizon the server gave a Scenario the request had none for. The server
- * decides it (Base's, else the first present, else 5); this only finds which one it matched.
- */
-const horizonFrom = (asked: AiRequestBody["horizons"], decided: number): ScenarioName | null =>
-  (["base", "bear", "bull"] as const).find((name) => asked[name] === decided) ?? null;
-
 /** A proposed net margin the calculator does not use: the Scenario is on price-to-sales. */
 export const notUsedOn = (field: ScenarioField, scenario: ScenarioForm) => field === "futureNetMargin" && scenario.kind === "ps";
 
@@ -295,17 +291,19 @@ export type Mark = {
  * Horizon came from.
  */
 export function markFor(answered: Answered, name: ScenarioName, field: ScenarioField, scenario: ScenarioForm): Mark | null {
-  const { proposal, asked, taken } = answered;
+  const { proposal, taken } = answered;
   if (!isGuess(field)) {
     const years = horizonText(proposal, name);
     if (!sameHorizon(proposal, name, scenario)) {
       return { text: `→ ${years}`, spoken: `Proposed for ${years} years`, figure: null, quiet: false, notUsed: false };
     }
     if (!taken.added.has(name)) return null;
-    const from = horizonFrom(asked, proposal.horizons[name]);
-    return from
-      ? { text: `from ${SCENARIO_TITLE[from]}`, spoken: `Horizon taken from ${SCENARIO_TITLE[from]}`, figure: null, quiet: true, notUsed: false }
-      : { text: "default", spoken: `Horizon set to the default, ${years} years`, figure: null, quiet: true, notUsed: false };
+    // Said by the server, which decided it: the page does not work it out again.
+    const from = proposal.horizonFrom[name];
+    if (from === "own") return null;
+    return from === "default"
+      ? { text: "default", spoken: `Horizon set to the default, ${years} years`, figure: null, quiet: true, notUsed: false }
+      : { text: `from ${SCENARIO_TITLE[from]}`, spoken: `Horizon taken from ${SCENARIO_TITLE[from]}`, figure: null, quiet: true, notUsed: false };
   }
   const key = keyOf(name, field);
   const figure = figureFor(proposal, key);
