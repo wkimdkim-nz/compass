@@ -182,9 +182,12 @@ export function useSuggestion(ticker: string) {
   const accepted = useCallback((form: ProjectionForm, names: readonly ScenarioName[]) => {
     setState(retaking(({ proposal, taken }) => {
       const keys = proposal.figures.filter((f) => names.includes(f.scenario)).map((f) => keyOf(f.scenario, f.guess));
+      const added = names.filter((name) => untouched(form.scenarios[name]));
       return {
         accepted: new Set([...taken.accepted, ...keys]),
-        added: new Set([...taken.added, ...names.filter((name) => untouched(form.scenarios[name]))]),
+        // Add wrote every figure, cleared ones included, so each has its mark again.
+        edited: new Set([...taken.edited].filter((key) => !added.some((name) => key.startsWith(`${name}.`)))),
+        added: new Set([...taken.added, ...added]),
       };
     }));
   }, []);
@@ -306,13 +309,17 @@ export const proposalChangesForm = (answered: Answered, form: ProjectionForm) =>
 /**
  * The form with these Scenarios' proposed figures written in, as typing them would, less any the
  * user has typed over since, and each one's Horizon set to the one the server decided and told the
- * model: the figures were proposed for that Horizon, whatever the column says now.
+ * model: the figures were proposed for that Horizon, whatever the column says now. An empty column
+ * takes every figure: a field cleared to nothing holds no figure of the user's to keep.
  */
 export function accept(form: ProjectionForm, answered: Answered, names: readonly ScenarioName[]): ProjectionForm {
   const scenarios = { ...form.scenarios };
   for (const name of names) {
     const next = { ...scenarios[name], horizon: horizonText(answered.proposal, name) };
-    for (const figure of marked(answered, name)) {
+    const figures = untouched(form.scenarios[name])
+      ? answered.proposal.figures.filter((figure) => figure.scenario === name)
+      : marked(answered, name);
+    for (const figure of figures) {
       next[figure.guess] = proposedText(figure);
       if (figure.guess === "exitMultiple" && figure.multipleKind) next.kind = figure.multipleKind;
     }

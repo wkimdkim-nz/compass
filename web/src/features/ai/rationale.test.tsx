@@ -115,6 +115,21 @@ describe("Add for a Scenario the user does not have", () => {
     expect(screen.getByRole("button", { name: "Add the AI's Bear" })).toBeInTheDocument();
   });
 
+  it("writes every proposed figure into a column the user cleared after the answer arrived", async () => {
+    fakeApi.seedUser();
+    const user = await suggested();
+
+    for (const input of screen.getAllByRole("textbox", { name: /^Bull / })) await user.clear(input);
+    await user.click(screen.getByRole("button", { name: "Add the AI's Bull" }));
+
+    expect(field(/bull horizon/i)).toHaveValue("5");
+    expect(field(/bull revenue growth/i)).toHaveValue("15");
+    expect(field(/bull exit multiple/i)).toHaveValue("25");
+    expect(field(/bull share dilution/i)).toHaveValue("(1)");
+    expect(field(/bull revenue growth/i)).toHaveAccessibleDescription("Accepted from the AI");
+    expect(outputs(/return multiple/i)[2]).toBe("2.6×");
+  });
+
   it("says the Horizon is the default when the request had none to give", async () => {
     fakeApi.seedUser();
     const user = await calculator();
