@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Compass.Api.Data;
@@ -13,8 +14,8 @@ namespace Compass.Api.Ai;
 /// <param name="Guess"><c>growthRate</c>, <c>futureNetMargin</c>, <c>exitMultiple</c> or <c>dilutionRate</c>.</param>
 /// <param name="MultipleKind"><c>pe</c> or <c>ps</c> on an exit multiple; null, or left out, on any other guess.</param>
 /// <param name="Basis"><c>sourced</c>, <c>filedFigures</c> or <c>generalKnowledge</c>.</param>
-/// <param name="Verdict">A Review's alone: <c>agrees</c> where it returns the user's figure
-/// unchanged, <c>disagrees</c> where it offers its own, <c>fillsBlank</c> where the field was blank.</param>
+/// <param name="Verdict">A Review's alone: <c>agrees</c> where it returns the user's figure as the
+/// field prints it, <c>disagrees</c> where it offers its own, <c>fillsBlank</c> where the field was blank.</param>
 public sealed record ProposedFigure(
     string Scenario,
     string Guess,
@@ -84,7 +85,12 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         var given = answer.Figures.Select(f => (f.Scenario, f.Guess)).ToList();
         if (given.Count != expected.Count || !expected.SetEquals(given)) return null;
         if (!answer.Figures.All(f => Reasoned(f, allowed, searched))) return null;
-        if (!answer.Figures.All(f => assumptions is null ? f.Verdict is null : Judged(f, assumptions[f.Scenario]))) return null;
+        if (!answer.Figures.All(f => assumptions is null
+                ? f.Verdict is null
+                : Judged(f, assumptions[f.Scenario], answer.Figures.Where(g => g.Scenario == f.Scenario).ToList(), horizons[f.Scenario])))
+        {
+            return null;
+        }
 
         return Scenario.Names.All(name => InBounds(answer.Figures.Where(f => f.Scenario == name).ToList(), horizons[name]))
             ? answer
@@ -101,9 +107,11 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
 
     /// <summary>
     /// Whether a Review's verdict holds on the figure the user gave: a blank field is filled, a
-    /// figure agreed with comes back unchanged, kind and all, and one disagreed with does not.
+    /// figure agreed with comes back as its field prints it, kind and all, and one disagreed with
+    /// does not. A figure the calculator cannot use in the Scenario is never agreed with, however
+    /// close the Review's comes, since agreeing leaves it in the form for Accept to skip.
     /// </summary>
-    private static bool Judged(ProposedFigure figure, UserAssumptions yours)
+    private static bool Judged(ProposedFigure figure, UserAssumptions yours, IReadOnlyList<ProposedFigure> scenario, int horizon)
     {
         var (value, kind) = figure.Guess switch
         {
@@ -113,16 +121,30 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
             _ => (yours.DilutionRate, (string?)null),
         };
         if (value is not { } given) return figure.Verdict == FillsBlank;
-        var same = Same(figure.Value, given) && kind == figure.MultipleKind;
+        var same = kind == figure.MultipleKind
+            && Printed(figure.Value, figure.Guess) == Printed(given, figure.Guess)
+            && InBounds([.. scenario.Select(f => f.Guess == figure.Guess ? f with { Value = given } : f)], horizon);
         return figure.Verdict == (same ? Agrees : Disagrees);
     }
 
     /// <summary>
-    /// Equal but for the binary tail a percent typed on the page can carry to the wire, which a
-    /// model writing the figure back need not reproduce.
+    /// A figure as its field prints it: a percent or a multiple to one decimal (ADR 0011), as the
+    /// page's <c>toUi</c> does, so that a Review cannot disagree with a figure by less than the
+    /// page shows, nor be held to digits the page never shows. Both divide by the same 0.01 and
+    /// round the double's exact value, a tie away from zero as <c>toFixed</c> breaks it: .NET's
+    /// own <c>F1</c> breaks it to even, and would print 80.25 as 80.2 where the page shows 80.3.
     /// </summary>
-    private static bool Same(double proposed, double given) =>
-        Math.Abs(proposed - given) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs(proposed), Math.Abs(given)));
+    private static string Printed(double value, string guess)
+    {
+        var scaled = guess == "exitMultiple" ? value : value / 0.01;
+        var shown = Math.Abs(scaled);
+        // From 2^53 a double is a whole number, so has no tie to break, and may outgrow a decimal.
+        var digits = shown >= 1e16
+            ? shown.ToString("F1", CultureInfo.InvariantCulture)
+            : Math.Round(decimal.Parse(shown.ToString("F30", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), 1, MidpointRounding.AwayFromZero)
+                .ToString("F1", CultureInfo.InvariantCulture);
+        return scaled < 0 && digits != "0.0" ? $"-{digits}" : digits;
+    }
 
     /// <summary>
     /// Whether the calculator computes a Scenario's four figures. The figures are judged on their

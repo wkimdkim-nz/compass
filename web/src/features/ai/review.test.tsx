@@ -102,6 +102,22 @@ describe("a Review", () => {
     expect(markUnder(/bull share dilution/i)).toHaveTextContent("→ (1)");
   });
 
+  it("agrees with a figure the page prints the same as the Review's, and leaves it as typed", async () => {
+    fakeApi.seedUser();
+    const user = await calculator();
+
+    // 8.04 prints as 8.0, the Review's 8: the API holds that to `agrees`, never to a hidden `disagrees`.
+    await user.clear(field(/base revenue growth/i));
+    await user.type(field(/base revenue growth/i), "8.04");
+    await user.click(review());
+    await screen.findByRole("button", { name: "Accept all" });
+
+    expect(markUnder(/base revenue growth/i)).toHaveTextContent("✓ reasonable");
+    expect(screen.getByRole("button", { name: "Base: No change" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("button", { name: "Accept all" }));
+    expect(field(/base revenue growth/i)).toHaveValue("8.04");
+  });
+
   it("opens an agreed figure's Rationale from its mark", async () => {
     fakeApi.seedUser();
     const user = await calculator();

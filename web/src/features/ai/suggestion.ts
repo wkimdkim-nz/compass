@@ -315,15 +315,21 @@ const sameAsForm = (figure: ProposedFigure, scenario: ScenarioForm) =>
   (figure.guess !== "exitMultiple" || figure.multipleKind === scenario.kind);
 
 /**
- * Whether the field still holds the figure a Review agreed with, as the Review was sent it: to the
- * last digit typed, not as the page prints it, since 12.34 prints as 12.3. The API allows the same
- * binary tail.
+ * Whether two wire values print alike in a guess's field: the test the API holds a Review's
+ * `agrees` to, so that a Review never disagrees by less than the page shows (ADR 0011).
+ */
+export const printAlike = (guess: Guess, a: number, b: number) =>
+  toUi(a, SCENARIO_UNITS[guess]) === toUi(b, SCENARIO_UNITS[guess]);
+
+/**
+ * Whether the field still holds a figure the Review agreed with, judged as the API judged it:
+ * printed alike, so 8.04 typed and 8 agreed with still agree, and Accept leaves the 8.04.
  */
 const stillAgreed = (figure: ProposedFigure, scenario: ScenarioForm) => {
   const given = sentFigure(scenario, figure.guess);
   return (
     given !== null &&
-    Math.abs(given - figure.value) <= 1e-9 * Math.max(1, Math.abs(given), Math.abs(figure.value)) &&
+    printAlike(figure.guess, given, figure.value) &&
     (figure.guess !== "exitMultiple" || figure.multipleKind === scenario.kind)
   );
 };

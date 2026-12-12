@@ -2,7 +2,7 @@ import { HttpResponse, http, delay } from "msw";
 import { setupServer } from "msw/node";
 import { calculateProjection, type ProjectionOutputs } from "../projection/calculator";
 import { SCENARIO_NAMES } from "../features/projection/projectionApi";
-import type { AiRequestBody, AiStreamEvent, ProposalEvent, SentAssumptions } from "../features/ai/suggestion";
+import { printAlike, type AiRequestBody, type AiStreamEvent, type ProposalEvent, type SentAssumptions } from "../features/ai/suggestion";
 import type {
   Company,
   SaveProjectionRequest,
@@ -165,7 +165,8 @@ const aiProposal = (
 
 /**
  * The proposal as a Review of these assumptions: each figure with the verdict it has on the
- * user's, as the API's check requires it.
+ * user's, as the API's check requires it, bar the calculator's bounds: a test that types a figure
+ * the calculator rejects gets an `agrees` the API would not pass.
  */
 function reviewed(proposal: ProposalEvent, assumptions: Record<ScenarioName, SentAssumptions>): ProposalEvent {
   return {
@@ -174,7 +175,7 @@ function reviewed(proposal: ProposalEvent, assumptions: Record<ScenarioName, Sen
       const yours = assumptions[figure.scenario];
       const given = figure.guess === "exitMultiple" ? yours.exitMultiple.value : yours[figure.guess];
       const sameKind = figure.guess !== "exitMultiple" || yours.exitMultiple.kind === figure.multipleKind;
-      const verdict = given === null ? "fillsBlank" : given === figure.value && sameKind ? "agrees" : "disagrees";
+      const verdict = given === null ? "fillsBlank" : printAlike(figure.guess, given, figure.value) && sameKind ? "agrees" : "disagrees";
       return { ...figure, verdict };
     }),
   };

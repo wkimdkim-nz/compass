@@ -140,6 +140,49 @@ public class AiReviewTests(CompassApiFactory factory) : IClassFixture<CompassApi
         Assert.Equal("proposal", events[^1].Type());
     }
 
+    public static TheoryData<string, string, double, double, string, string> JudgedAsPrinted => new()
+    {
+        // Figures are judged as their field prints them, a percent to one decimal (ADR 0011).
+        { "disagreeing with 8% by less than the page prints", "growthRate", 0.08, 0.0804, "disagrees", "failed" },
+        { "agreeing with 8% by returning 8.04%", "growthRate", 0.08, 0.0804, "agrees", "proposal" },
+        { "agreeing with 8.04% by returning 8%", "growthRate", 0.0804, 0.08, "agrees", "proposal" },
+        { "disagreeing with 8% by returning 8.14%", "growthRate", 0.08, 0.0814, "disagrees", "proposal" },
+        // 80.25% exactly, which the page's toFixed prints as 80.3, not .NET's 80.2.
+        { "agreeing with 80.3% by returning 80.25%", "growthRate", 0.803, 0.8025, "agrees", "proposal" },
+        { "disagreeing with 80.3% by returning 80.25%", "growthRate", 0.803, 0.8025, "disagrees", "failed" },
+        // A figure the calculator rejects is never agreed with, however close the Review's comes.
+        { "agreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "agrees", "failed" },
+        { "disagreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "disagrees", "proposal" },
+        { "agreeing with dilution of -100%", "dilutionRate", -1, -0.9999, "agrees", "failed" },
+        { "disagreeing with dilution of -100%", "dilutionRate", -1, -0.9999, "disagrees", "proposal" },
+        { "agreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "agrees", "failed" },
+        { "disagreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "disagrees", "proposal" },
+    };
+
+    [Theory]
+    [MemberData(nameof(JudgedAsPrinted))]
+    public async Task A_reviews_verdict_is_judged_as_the_field_prints_the_figure_and_within_the_calculators_bounds(
+        string why, string guess, double yours, double proposed, string verdict, string ends)
+    {
+        var @base = new Dictionary<string, object?>
+        {
+            ["growthRate"] = 0.08,
+            ["futureNetMargin"] = 0.25,
+            ["exitMultiple"] = new { kind = "pe", value = 20.0 },
+            ["dilutionRate"] = -0.01,
+            [guess] = yours,
+        };
+        var assumptions = new { bear = Scenario(0.04, 15), @base, bull = Scenario(0.12, 30) };
+        var figures = ScriptedAnswer.TwelveFigures().Select(f => f.Scenario == "base" && f.Guess == guess
+            ? f with { Value = proposed, Verdict = verdict }
+            : f with { Verdict = "agrees" });
+        var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.With(figures)));
+
+        var events = await (await client.AskForReview("AAPL", EveryHorizon, assumptions)).Events();
+
+        Assert.True(events[^1].Type() == ends, $"A Review {why} ends in a {ends}.");
+    }
+
     [Fact]
     public async Task A_review_and_a_suggestion_count_against_the_same_daily_limit()
     {
