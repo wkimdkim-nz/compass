@@ -153,8 +153,10 @@ public class AiReviewTests(CompassApiFactory factory) : IClassFixture<CompassApi
         // A figure the calculator rejects is never agreed with, however close the Review's comes.
         { "agreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "agrees", "failed" },
         { "disagreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "disagrees", "proposal" },
-        { "agreeing with dilution of -100%", "dilutionRate", -1, -0.9999, "agrees", "failed" },
-        { "disagreeing with dilution of -100%", "dilutionRate", -1, -0.9999, "disagrees", "proposal" },
+        { "agreeing with dilution of -100%", "dilutionRate", -1, -0.999, "agrees", "failed" },
+        { "disagreeing with dilution of -100%", "dilutionRate", -1, -0.999, "disagrees", "proposal" },
+        // -99.96% prints, and is accepted, as -100%: the user would be handed back what they had.
+        { "disagreeing with dilution of -100% by a figure that prints as -100%", "dilutionRate", -1, -0.9996, "disagrees", "failed" },
         { "agreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "agrees", "failed" },
         { "disagreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "disagrees", "proposal" },
     };

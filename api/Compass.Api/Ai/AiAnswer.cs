@@ -56,7 +56,8 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
 
     /// <summary>
     /// The answer, if the document is one Compass may pass on: all twelve figures, none given
-    /// twice, each Scenario's within the bounds the calculator accepts at its Horizon, and each
+    /// twice, each Scenario's within the bounds the calculator accepts at its Horizon as Accept
+    /// writes them into the form (to the digits the page prints, ADR 0011), and each
     /// with its reasons (ADR 0012): a Rationale, one Basis, a link if it is sourced and none if
     /// not, and every link inside the allow-list and one the search returned. A kind belongs to
     /// an exit multiple alone. A Review's figures each carry the verdict they have on the user's
@@ -92,7 +93,7 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
             return null;
         }
 
-        return Scenario.Names.All(name => InBounds(answer.Figures.Where(f => f.Scenario == name).ToList(), horizons[name]))
+        return Scenario.Names.All(name => InBounds([.. answer.Figures.Where(f => f.Scenario == name).Select(AsWritten)], horizons[name]))
             ? answer
             : null;
     }
@@ -123,7 +124,7 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         if (value is not { } given) return figure.Verdict == FillsBlank;
         var same = kind == figure.MultipleKind
             && Printed(figure.Value, figure.Guess) == Printed(given, figure.Guess)
-            && InBounds([.. scenario.Select(f => f.Guess == figure.Guess ? f with { Value = given } : f)], horizon);
+            && InBounds([.. scenario.Select(f => f.Guess == figure.Guess ? f with { Value = given } : AsWritten(f))], horizon);
         return figure.Verdict == (same ? Agrees : Disagrees);
     }
 
@@ -144,6 +145,19 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
             : Math.Round(decimal.Parse(shown.ToString("F30", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), 1, MidpointRounding.AwayFromZero)
                 .ToString("F1", CultureInfo.InvariantCulture);
         return scaled < 0 && digits != "0.0" ? $"-{digits}" : digits;
+    }
+
+    /// <summary>
+    /// A proposed figure as Accept writes it into the form: as printed, then back to the wire as
+    /// the page's <c>toWire</c> takes it, to twelve significant digits. A figure in bounds only
+    /// past the digits the page prints, dilution of -99.96% say, would be written as -100%, which
+    /// the calculator rejects.
+    /// </summary>
+    private static ProposedFigure AsWritten(ProposedFigure figure)
+    {
+        var printed = double.Parse(Printed(figure.Value, figure.Guess), CultureInfo.InvariantCulture);
+        var wire = figure.Guess == "exitMultiple" ? printed : printed * 0.01;
+        return figure with { Value = double.Parse(wire.ToString("G12", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture) };
     }
 
     /// <summary>

@@ -383,6 +383,8 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         { "with a Basis that is none of the three", WithBaseGrowth(f => f with { Basis = "confident" }) },
         { "with an exit multiple of no kind", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f.Guess == "exitMultiple" ? f with { MultipleKind = null } : f)) },
         { "with a kind on a figure that is not an exit multiple", WithBaseGrowth(f => f with { MultipleKind = "pe" }) },
+        // Accept writes -99.96% as the page prints it, -100%, which the calculator rejects.
+        { "with dilution in bounds only past the digits the page prints", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f is { Scenario: "base", Guess: "dilutionRate" } ? f with { Value = -0.9996 } : f)) },
         { "with a sourced figure that has no link", WithBaseGrowth(f => f with { Basis = "sourced" }) },
         { "with a figure from the filed figures that has a link", WithBaseGrowth(f => f with { Sources = [EarningsRelease] }) },
         { "with a figure from general knowledge that has a link", WithBaseGrowth(f => f with { Basis = "generalKnowledge", Sources = [EarningsRelease] }) },
