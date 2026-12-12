@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useState, type FormEvent, type Rea
 import { useNavigate } from "react-router";
 import { Disclaimer } from "../../app/Disclaimer";
 import { PROJECTIONS_PATH } from "../../app/paths";
-import { AiAsk, type LookupOutcome } from "../ai/AiAsk";
+import { AiAsk, ANSWER_NAME, type LookupOutcome } from "../ai/AiAsk";
 import { RationaleRow } from "../ai/RationaleRow";
 import { accept, isGuess, markFor, notUsedOn, openIn, takes, offerFor, proposalChangesForm, useSuggestion, type Offer } from "../ai/suggestion";
 import { GuideHelp } from "../guide/GuideHelp";
@@ -255,7 +255,7 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
           ticker={company.ticker}
           lookup={lookup}
           suggestion={suggestion}
-          onSuggest={() => void suggestion.start(form)}
+          onAsk={(kind) => void suggestion.start(form, kind)}
           onAcceptAll={() => acceptScenarios(SCENARIO_NAMES)}
           changesForm={answered !== null && proposalChangesForm(answered, form)}
         />
@@ -360,7 +360,7 @@ export function CalculatorForm({ company, baseFacts, lookup, seeded, saved, noti
             {answered && (
               <tr className="ai-accept-row">
                 <th scope="row" className="label">
-                  AI Suggestion <small>take a Scenario</small>
+                  AI {ANSWER_NAME[answered.kind]} <small>take a Scenario</small>
                 </th>
                 {SCENARIO_NAMES.map((name) => {
                   const offer = offerFor(answered, name, form.scenarios[name]);

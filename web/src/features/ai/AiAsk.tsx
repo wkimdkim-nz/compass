@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Disclaimer } from "../../app/Disclaimer";
 import { GuideHelp } from "../guide/GuideHelp";
 import { useGetAiAvailabilityQuery, type AiAvailability } from "./aiApi";
-import type { Failure, Step, Suggestion } from "./suggestion";
+import type { AiKind, Failure, Step, Suggestion } from "./suggestion";
 
 /**
  * How the page's own Ticker lookup went. `none` is a Company Compass has no readable filings for, so
@@ -14,7 +14,7 @@ type Props = {
   ticker: string;
   lookup: LookupOutcome;
   suggestion: Suggestion;
-  onSuggest: () => void;
+  onAsk: (kind: AiKind) => void;
   onAcceptAll: () => void;
   /** Whether accepting the proposal would change anything in the form. */
   changesForm: boolean;
@@ -30,15 +30,23 @@ const STEP: Record<Step, string> = {
 
 const UNCHANGED = "Nothing in your form has changed.";
 
+/** What the answer is called on the page, by the kind asked for. */
+export const ANSWER_NAME: Record<AiKind, string> = { suggestion: "Suggestion", review: "Review" };
+
+const BUTTONS = [
+  { label: "Suggest", kind: "suggestion" },
+  { label: "Review", kind: "review" },
+] as const;
+
 /** The plain message for a failure. An `error` after some prose arrived is an answer cut short. */
-function failureText(failure: Failure, partway: boolean) {
+function failureText(failure: Failure, partway: boolean, kind: AiKind) {
   if (typeof failure === "object") {
     return `You have used today's requests. They reset at midnight UTC, ${clockTime(failure.resetsAt)} your time. ${UNCHANGED}`;
   }
   const what = {
     error: partway
       ? "The answer stopped partway, so it is incomplete and cannot be accepted."
-      : "The Suggestion could not be completed.",
+      : `The ${ANSWER_NAME[kind]} could not be completed.`,
     declined: "The AI model declined to answer this request.",
     unavailable: "Suggest and Review are unavailable right now. Try again later.",
   }[failure];
@@ -113,10 +121,10 @@ function ask(lookup: LookupOutcome, availability: AiAvailability | undefined, fa
 /**
  * Suggest and Review, under the Assumptions caption (ADR 0012): the buttons, how many requests are
  * left today, and where the figures go. Whether they can run is the API's to say, with no call to
- * the model. Below them, a Suggestion's prose as it streams, and Accept all and Dismiss; its
- * figures are pencilled into the table by the form, with Accept per Scenario.
+ * the model. Below them, a Suggestion's or a Review's prose as it streams, and Accept all and
+ * Dismiss; its figures are pencilled into the table by the form, with Accept per Scenario.
  */
-export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, changesForm }: Props) {
+export function AiAsk({ ticker, lookup, suggestion, onAsk, onAcceptAll, changesForm }: Props) {
   const reasonId = useId();
   const incompleteId = useId();
   // Still asked after a failed lookup: only the server can say whether the feature is set up at all.
@@ -130,7 +138,7 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
   return (
     <div className="ai-ask">
       <div className="ai-ask-row">
-        {(["Suggest", "Review"] as const).map((label) => (
+        {BUTTONS.map(({ label, kind }) => (
           // `aria-disabled`, not `disabled`: a screen reader can still reach the button and its reason.
           <button
             key={label}
@@ -138,7 +146,7 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
             className="btn btn-quiet"
             aria-disabled={!pressable}
             aria-describedby={reason ? reasonId : undefined}
-            onClick={label === "Suggest" && pressable ? onSuggest : undefined}
+            onClick={pressable ? () => onAsk(kind) : undefined}
           >
             {label}
           </button>
@@ -159,9 +167,9 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
       )}
 
       {state.status !== "idle" && (
-        <section aria-label="AI Suggestion" className="ai-answer">
+        <section aria-label={`AI ${ANSWER_NAME[state.kind]}`} className="ai-answer">
           <p className="ai-answer-title">
-            <b>AI Suggestion</b>
+            <b>AI {ANSWER_NAME[state.kind]}</b>
             {busy && <span className="note">working…</span>}
           </p>
           {/* Kept in place while the request runs, so each step that replaces the last is read once. */}
@@ -184,7 +192,7 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
           </div>
           {state.status === "failed" && (
             <p role="alert" className="statement-note mt-3">
-              {failureText(state.failure, incomplete)}
+              {failureText(state.failure, incomplete, state.kind)}
             </p>
           )}
           {state.status === "done" && state.proposal.noRecentSources && (
@@ -193,7 +201,7 @@ export function AiAsk({ ticker, lookup, suggestion, onSuggest, onAcceptAll, chan
           {state.status === "done" && (
             <p className="mt-3">
               {changesForm
-                ? "The Suggestion is pencilled in under your own figures. Press a mark to read why. Nothing changes until you accept."
+                ? `The ${ANSWER_NAME[state.kind]} is pencilled in under your own figures. Press a mark to read why. Nothing changes until you accept.`
                 : "Nothing left to accept. Press a mark to read why."}
             </p>
           )}

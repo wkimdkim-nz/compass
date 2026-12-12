@@ -383,6 +383,8 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
         { "with a Basis that is none of the three", WithBaseGrowth(f => f with { Basis = "confident" }) },
         { "with an exit multiple of no kind", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f.Guess == "exitMultiple" ? f with { MultipleKind = null } : f)) },
         { "with a kind on a figure that is not an exit multiple", WithBaseGrowth(f => f with { MultipleKind = "pe" }) },
+        // Accept writes -99.96% as the page prints it, -100%, which the calculator rejects.
+        { "with dilution in bounds only past the digits the page prints", ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f is { Scenario: "base", Guess: "dilutionRate" } ? f with { Value = -0.9996 } : f)) },
         { "with a sourced figure that has no link", WithBaseGrowth(f => f with { Basis = "sourced" }) },
         { "with a figure from the filed figures that has a link", WithBaseGrowth(f => f with { Sources = [EarningsRelease] }) },
         { "with a figure from general knowledge that has a link", WithBaseGrowth(f => f with { Basis = "generalKnowledge", Sources = [EarningsRelease] }) },
@@ -408,6 +410,7 @@ public class AiSuggestionTests(CompassApiFactory factory) : IClassFixture<Compas
             "with a loss on a P/E multiple",
             ScriptedAnswer.With(ScriptedAnswer.TwelveFigures().Select(f => f is { Scenario: "bull", Guess: "futureNetMargin" } ? f with { Value = -0.1 } : f))
         },
+        { "with a verdict, which only a Review gives", WithBaseGrowth(f => f with { Verdict = "agrees" }) },
         { "with a figure's value left out", ScriptedAnswer.Without("value") },
         { "with a figure's Rationale left out", ScriptedAnswer.Without("rationale") },
         { "with a figure's Basis given as null", ScriptedAnswer.Without("basis", asNull: true) },
@@ -525,6 +528,9 @@ public static class AiRequests
 {
     public static Task<HttpResponseMessage> AskForSuggestion(this HttpClient client, string ticker, object horizons) =>
         client.PostAsJsonAsync($"/api/ai/{ticker}/requests", new { kind = "suggestion", horizons });
+
+    public static Task<HttpResponseMessage> AskForReview(this HttpClient client, string ticker, object horizons, object assumptions) =>
+        client.PostAsJsonAsync($"/api/ai/{ticker}/requests", new { kind = "review", horizons, assumptions });
 
     /// <summary>A request whose Horizons are written as JSON, so a Scenario can be left out or sent null.</summary>
     public static Task<HttpResponseMessage> AskForSuggestion(this HttpClient client, string ticker, string horizonsJson) =>
@@ -723,7 +729,8 @@ public static class ScriptedAnswer
         string? MultipleKind = null,
         string Basis = "filedFigures",
         IReadOnlyList<string>? Sources = null,
-        string? Rationale = null)
+        string? Rationale = null,
+        string? Verdict = null)
     {
         public Figure SourcedFrom(params string[] links) => this with { Basis = "sourced", Sources = links };
     }
@@ -769,6 +776,7 @@ public static class ScriptedAnswer
                 rationale = f.Rationale ?? $"Why {f.Scenario} {f.Guess} is {f.Value}.",
                 basis = f.Basis,
                 sources = f.Sources ?? [],
+                verdict = f.Verdict,
             }),
         });
 }
