@@ -106,18 +106,12 @@ public class AiReviewTests(CompassApiFactory factory) : IClassFixture<CompassApi
     {
         { "missing a figure's verdict", ReviewedWith("base", "growthRate", f => f with { Verdict = null }) },
         { "with a verdict that is none of the three", ReviewedWith("base", "growthRate", f => f with { Verdict = "fine" }) },
-        { "agreeing with a figure it changes", ReviewedWith("bear", "growthRate", f => f with { Value = 0.05 }) },
-        { "agreeing with an exit multiple whose kind it changes", ReviewedWith("bear", "exitMultiple", f => f with { MultipleKind = "ps", Value = 15 }) },
-        { "disagreeing with a figure it returns unchanged", ReviewedWith("base", "growthRate", f => f with { Verdict = "disagrees" }) },
-        { "filling a field the user filled", ReviewedWith("base", "growthRate", f => f with { Verdict = "fillsBlank", Value = 0.09 }) },
-        { "agreeing with a blank field", ReviewedWith("bull", "dilutionRate", f => f with { Verdict = "agrees" }) },
-        { "disagreeing with a blank field", ReviewedWith("bull", "dilutionRate", f => f with { Verdict = "disagrees" }) },
         { "missing a figure", ScriptedAnswer.With(Reviewed().Skip(1)) },
     };
 
     [Theory]
     [MemberData(nameof(RejectedReviews))]
-    public async Task A_review_whose_verdicts_do_not_hold_ends_in_a_failure(string why, string answer)
+    public async Task A_review_without_a_verdict_on_each_of_twelve_figures_ends_in_a_failure(string why, string answer)
     {
         var client = await SignedInClient(new ScriptedAiModel(answer));
 
@@ -126,6 +120,34 @@ public class AiReviewTests(CompassApiFactory factory) : IClassFixture<CompassApi
         Assert.DoesNotContain(events, e => e.Type() == "proposal");
         Assert.True(events[^1].Type() == "failed", $"A Review {why} ends in a failure.");
     }
+
+    public static TheoryData<string, string, string, Func<ScriptedAnswer.Figure, ScriptedAnswer.Figure>, string> MisjudgedReviews => new()
+    {
+        { "agreeing with a figure it changes", "bear", "growthRate", f => f with { Value = 0.05 }, "disagrees" },
+        { "agreeing with an exit multiple whose kind it changes", "bear", "exitMultiple", f => f with { MultipleKind = "ps", Value = 15 }, "disagrees" },
+        { "disagreeing with a figure it returns unchanged", "base", "growthRate", f => f with { Verdict = "disagrees" }, "agrees" },
+        { "filling a field the user filled", "base", "growthRate", f => f with { Verdict = "fillsBlank", Value = 0.09 }, "disagrees" },
+        { "agreeing with a blank field", "bull", "dilutionRate", f => f with { Verdict = "agrees" }, "fillsBlank" },
+        { "disagreeing with a blank field", "bull", "dilutionRate", f => f with { Verdict = "disagrees" }, "fillsBlank" },
+    };
+
+    [Theory]
+    [MemberData(nameof(MisjudgedReviews))]
+    public async Task A_reviews_verdict_is_passed_on_as_the_figures_bear_it_out_whatever_the_model_gave(
+        string why, string scenario, string guess, Func<ScriptedAnswer.Figure, ScriptedAnswer.Figure> change, string verdict)
+    {
+        var client = await SignedInClient(new ScriptedAiModel(ReviewedWith(scenario, guess, change)));
+
+        var events = await (await client.AskForReview("AAPL", EveryHorizon, Assumptions)).Events();
+
+        Assert.True(events[^1].Type() == "proposal", $"A Review {why} is still passed on.");
+        Assert.True(VerdictOf(events[^1], scenario, guess) == verdict, $"A Review {why} is passed on as one that {verdict}.");
+    }
+
+    private static string? VerdictOf(JsonElement proposal, string scenario, string guess) =>
+        proposal.GetProperty("figures").EnumerateArray()
+            .Single(f => f.GetProperty("scenario").GetString() == scenario && f.GetProperty("guess").GetString() == guess)
+            .GetProperty("verdict").GetString();
 
     [Fact]
     public async Task A_review_agrees_with_a_figure_the_user_wrote_with_a_binary_tail()
@@ -142,29 +164,30 @@ public class AiReviewTests(CompassApiFactory factory) : IClassFixture<CompassApi
 
     public static TheoryData<string, string, double, double, string, string> JudgedAsPrinted => new()
     {
-        // Figures are judged as their field prints them, a percent to one decimal (ADR 0011).
-        { "disagreeing with 8% by less than the page prints", "growthRate", 0.08, 0.0804, "disagrees", "failed" },
-        { "agreeing with 8% by returning 8.04%", "growthRate", 0.08, 0.0804, "agrees", "proposal" },
-        { "agreeing with 8.04% by returning 8%", "growthRate", 0.0804, 0.08, "agrees", "proposal" },
-        { "disagreeing with 8% by returning 8.14%", "growthRate", 0.08, 0.0814, "disagrees", "proposal" },
+        // Figures are judged as their field prints them, a percent to one decimal (ADR 0011),
+        // whichever verdict the model gave.
+        { "disagreeing with 8% by less than the page prints", "growthRate", 0.08, 0.0804, "disagrees", "agrees" },
+        { "agreeing with 8% by returning 8.04%", "growthRate", 0.08, 0.0804, "agrees", "agrees" },
+        { "agreeing with 8.04% by returning 8%", "growthRate", 0.0804, 0.08, "agrees", "agrees" },
+        { "disagreeing with 8% by returning 8.14%", "growthRate", 0.08, 0.0814, "disagrees", "disagrees" },
         // 80.25% exactly, which the page's toFixed prints as 80.3, not .NET's 80.2.
-        { "agreeing with 80.3% by returning 80.25%", "growthRate", 0.803, 0.8025, "agrees", "proposal" },
-        { "disagreeing with 80.3% by returning 80.25%", "growthRate", 0.803, 0.8025, "disagrees", "failed" },
+        { "agreeing with 80.3% by returning 80.25%", "growthRate", 0.803, 0.8025, "agrees", "agrees" },
+        { "disagreeing with 80.3% by returning 80.25%", "growthRate", 0.803, 0.8025, "disagrees", "agrees" },
         // A figure the calculator rejects is never agreed with, however close the Review's comes.
-        { "agreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "agrees", "failed" },
-        { "disagreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "disagrees", "proposal" },
-        { "agreeing with dilution of -100%", "dilutionRate", -1, -0.999, "agrees", "failed" },
-        { "disagreeing with dilution of -100%", "dilutionRate", -1, -0.999, "disagrees", "proposal" },
+        { "agreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "agrees", "disagrees" },
+        { "disagreeing with growth just below -100%", "growthRate", -1.0000000001, -1, "disagrees", "disagrees" },
+        { "agreeing with dilution of -100%", "dilutionRate", -1, -0.999, "agrees", "disagrees" },
+        { "disagreeing with dilution of -100%", "dilutionRate", -1, -0.999, "disagrees", "disagrees" },
         // -99.96% prints, and is accepted, as -100%: the user would be handed back what they had.
         { "disagreeing with dilution of -100% by a figure that prints as -100%", "dilutionRate", -1, -0.9996, "disagrees", "failed" },
-        { "agreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "agrees", "failed" },
-        { "disagreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "disagrees", "proposal" },
+        { "agreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "agrees", "disagrees" },
+        { "disagreeing with a negative margin on P/E", "futureNetMargin", -0.0001, 0, "disagrees", "disagrees" },
     };
 
     [Theory]
     [MemberData(nameof(JudgedAsPrinted))]
     public async Task A_reviews_verdict_is_judged_as_the_field_prints_the_figure_and_within_the_calculators_bounds(
-        string why, string guess, double yours, double proposed, string verdict, string ends)
+        string why, string guess, double yours, double proposed, string said, string ends)
     {
         var @base = new Dictionary<string, object?>
         {
@@ -176,13 +199,14 @@ public class AiReviewTests(CompassApiFactory factory) : IClassFixture<CompassApi
         };
         var assumptions = new { bear = Scenario(0.04, 15), @base, bull = Scenario(0.12, 30) };
         var figures = ScriptedAnswer.TwelveFigures().Select(f => f.Scenario == "base" && f.Guess == guess
-            ? f with { Value = proposed, Verdict = verdict }
+            ? f with { Value = proposed, Verdict = said }
             : f with { Verdict = "agrees" });
         var client = await SignedInClient(new ScriptedAiModel(ScriptedAnswer.With(figures)));
 
         var events = await (await client.AskForReview("AAPL", EveryHorizon, assumptions)).Events();
 
-        Assert.True(events[^1].Type() == ends, $"A Review {why} ends in a {ends}.");
+        var ended = events[^1].Type() == "proposal" ? VerdictOf(events[^1], "base", guess) : events[^1].Type();
+        Assert.True(ended == ends, $"A Review {why} ends in {ends}, not {ended}.");
     }
 
     [Fact]

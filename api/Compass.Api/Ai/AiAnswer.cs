@@ -15,7 +15,8 @@ namespace Compass.Api.Ai;
 /// <param name="MultipleKind"><c>pe</c> or <c>ps</c> on an exit multiple; null, or left out, on any other guess.</param>
 /// <param name="Basis"><c>sourced</c>, <c>filedFigures</c> or <c>generalKnowledge</c>.</param>
 /// <param name="Verdict">A Review's alone: <c>agrees</c> where it returns the user's figure as the
-/// field prints it, <c>disagrees</c> where it offers its own, <c>fillsBlank</c> where the field was blank.</param>
+/// field prints it, <c>disagrees</c> where it offers its own, <c>fillsBlank</c> where the field was blank.
+/// The model gives one, and the check replaces it with the one the two figures bear out.</param>
 public sealed record ProposedFigure(
     string Scenario,
     string Guess,
@@ -60,8 +61,10 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
     /// writes them into the form (to the digits the page prints, ADR 0011), and each
     /// with its reasons (ADR 0012): a Rationale, one Basis, a link if it is sourced and none if
     /// not, and every link inside the allow-list and one the search returned. A kind belongs to
-    /// an exit multiple alone. A Review's figures each carry the verdict they have on the user's
-    /// assumptions, and a Suggestion's none. Null if not.
+    /// an exit multiple alone. A Review's figures each carry a verdict, and a Suggestion's none.
+    /// A Review's verdicts are passed on as the figures bear them out, not as the model gave them:
+    /// how close two figures print, and what the calculator accepts, are Compass's to know, and
+    /// an answer is not thrown away over a verdict Compass can settle itself. Null if not.
     /// </summary>
     /// <param name="assumptions">A Review's: the user's assumptions it was given. Null for a Suggestion.</param>
     public static AiAnswer? Check(
@@ -86,11 +89,21 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         var given = answer.Figures.Select(f => (f.Scenario, f.Guess)).ToList();
         if (given.Count != expected.Count || !expected.SetEquals(given)) return null;
         if (!answer.Figures.All(f => Reasoned(f, allowed, searched))) return null;
-        if (!answer.Figures.All(f => assumptions is null
-                ? f.Verdict is null
-                : Judged(f, assumptions[f.Scenario], answer.Figures.Where(g => g.Scenario == f.Scenario).ToList(), horizons[f.Scenario])))
+        if (assumptions is null)
         {
-            return null;
+            if (answer.Figures.Any(f => f.Verdict is not null)) return null;
+        }
+        else
+        {
+            if (!answer.Figures.All(f => f.Verdict is Agrees or Disagrees or FillsBlank)) return null;
+            var figures = answer.Figures;
+            answer = answer with
+            {
+                Figures = [.. figures.Select(f => f with
+                {
+                    Verdict = VerdictOn(f, assumptions[f.Scenario], figures.Where(g => g.Scenario == f.Scenario).ToList(), horizons[f.Scenario]),
+                })],
+            };
         }
 
         return Scenario.Names.All(name => InBounds([.. answer.Figures.Where(f => f.Scenario == name).Select(AsWritten)], horizons[name]))
@@ -107,12 +120,12 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         && figure.Sources.All(link => allowed.Admits(link) && searched.Contains(link));
 
     /// <summary>
-    /// Whether a Review's verdict holds on the figure the user gave: a blank field is filled, a
-    /// figure agreed with comes back as its field prints it, kind and all, and one disagreed with
-    /// does not. A figure the calculator cannot use in the Scenario is never agreed with, however
-    /// close the Review's comes, since agreeing leaves it in the form for Accept to skip.
+    /// The verdict a Review's figure bears out on the one the user gave: a blank field is filled,
+    /// a figure that comes back as its field prints it, kind and all, is agreed with, and any
+    /// other is not. A figure the calculator cannot use in the Scenario is never agreed with,
+    /// however close the Review's comes, since agreeing leaves it in the form for Accept to skip.
     /// </summary>
-    private static bool Judged(ProposedFigure figure, UserAssumptions yours, IReadOnlyList<ProposedFigure> scenario, int horizon)
+    private static string VerdictOn(ProposedFigure figure, UserAssumptions yours, IReadOnlyList<ProposedFigure> scenario, int horizon)
     {
         var (value, kind) = figure.Guess switch
         {
@@ -121,11 +134,11 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
             "exitMultiple" => (yours.ExitMultiple?.Value, yours.ExitMultiple?.Kind),
             _ => (yours.DilutionRate, (string?)null),
         };
-        if (value is not { } given) return figure.Verdict == FillsBlank;
+        if (value is not { } given) return FillsBlank;
         var same = kind == figure.MultipleKind
             && Printed(figure.Value, figure.Guess) == Printed(given, figure.Guess)
             && InBounds([.. scenario.Select(f => f.Guess == figure.Guess ? f with { Value = given } : AsWritten(f))], horizon);
-        return figure.Verdict == (same ? Agrees : Disagrees);
+        return same ? Agrees : Disagrees;
     }
 
     /// <summary>
