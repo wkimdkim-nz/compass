@@ -13,6 +13,8 @@ namespace Compass.Api.Ai;
 /// <param name="Guess"><c>growthRate</c>, <c>futureNetMargin</c>, <c>exitMultiple</c> or <c>dilutionRate</c>.</param>
 /// <param name="MultipleKind"><c>pe</c> or <c>ps</c> on an exit multiple; null, or left out, on any other guess.</param>
 /// <param name="Basis"><c>sourced</c>, <c>filedFigures</c> or <c>generalKnowledge</c>.</param>
+/// <param name="Verdict">A Review's alone: <c>agrees</c> where it returns the user's figure
+/// unchanged, <c>disagrees</c> where it offers its own, <c>fillsBlank</c> where the field was blank.</param>
 public sealed record ProposedFigure(
     string Scenario,
     string Guess,
@@ -20,7 +22,8 @@ public sealed record ProposedFigure(
     string Rationale,
     string Basis,
     IReadOnlyList<string> Sources,
-    string? MultipleKind = null);
+    string? MultipleKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verdict = null);
 
 /// <summary>The model's whole answer: the prose, then the figures as a flat list.</summary>
 public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figures)
@@ -35,6 +38,8 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
     /// rests on the filed figures and general knowledge (ADR 0012).
     /// </summary>
     public bool NoRecentSources => Figures.All(f => f.Basis != Sourced);
+
+    public const string Agrees = "agrees", Disagrees = "disagrees", FillsBlank = "fillsBlank";
 
     /// <summary>The four guesses a Scenario has a figure for. Never a Base Fact, never the Horizon.</summary>
     public static readonly string[] Guesses = ["growthRate", "futureNetMargin", "exitMultiple", "dilutionRate"];
@@ -53,13 +58,16 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
     /// twice, each Scenario's within the bounds the calculator accepts at its Horizon, and each
     /// with its reasons (ADR 0012): a Rationale, one Basis, a link if it is sourced and none if
     /// not, and every link inside the allow-list and one the search returned. A kind belongs to
-    /// an exit multiple alone. Null if not.
+    /// an exit multiple alone. A Review's figures each carry the verdict they have on the user's
+    /// assumptions, and a Suggestion's none. Null if not.
     /// </summary>
+    /// <param name="assumptions">A Review's: the user's assumptions it was given. Null for a Suggestion.</param>
     public static AiAnswer? Check(
         string document,
         IReadOnlyDictionary<string, int> horizons,
         AllowedSources allowed,
-        IReadOnlySet<string> searched)
+        IReadOnlySet<string> searched,
+        IReadOnlyDictionary<string, UserAssumptions>? assumptions)
     {
         AiAnswer? answer;
         try
@@ -76,6 +84,7 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         var given = answer.Figures.Select(f => (f.Scenario, f.Guess)).ToList();
         if (given.Count != expected.Count || !expected.SetEquals(given)) return null;
         if (!answer.Figures.All(f => Reasoned(f, allowed, searched))) return null;
+        if (!answer.Figures.All(f => assumptions is null ? f.Verdict is null : Judged(f, assumptions[f.Scenario]))) return null;
 
         return Scenario.Names.All(name => InBounds(answer.Figures.Where(f => f.Scenario == name).ToList(), horizons[name]))
             ? answer
@@ -89,6 +98,31 @@ public sealed record AiAnswer(string Summary, IReadOnlyList<ProposedFigure> Figu
         && (figure.Guess == "exitMultiple" || figure.MultipleKind is null)
         && (figure.Basis == Sourced) == (figure.Sources.Count > 0)
         && figure.Sources.All(link => allowed.Admits(link) && searched.Contains(link));
+
+    /// <summary>
+    /// Whether a Review's verdict holds on the figure the user gave: a blank field is filled, a
+    /// figure agreed with comes back unchanged, kind and all, and one disagreed with does not.
+    /// </summary>
+    private static bool Judged(ProposedFigure figure, UserAssumptions yours)
+    {
+        var (value, kind) = figure.Guess switch
+        {
+            "growthRate" => (yours.GrowthRate, null),
+            "futureNetMargin" => (yours.FutureNetMargin, null),
+            "exitMultiple" => (yours.ExitMultiple?.Value, yours.ExitMultiple?.Kind),
+            _ => (yours.DilutionRate, (string?)null),
+        };
+        if (value is not { } given) return figure.Verdict == FillsBlank;
+        var same = Same(figure.Value, given) && kind == figure.MultipleKind;
+        return figure.Verdict == (same ? Agrees : Disagrees);
+    }
+
+    /// <summary>
+    /// Equal but for the binary tail a percent typed on the page can carry to the wire, which a
+    /// model writing the figure back need not reproduce.
+    /// </summary>
+    private static bool Same(double proposed, double given) =>
+        Math.Abs(proposed - given) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs(proposed), Math.Abs(given)));
 
     /// <summary>
     /// Whether the calculator computes a Scenario's four figures. The figures are judged on their

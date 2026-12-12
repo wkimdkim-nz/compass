@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { api } from "../../app/api";
-import { parseFigure, toUi } from "../projection/figures";
+import { parseFigure, toUi, toWire } from "../projection/figures";
 import { SCENARIO_NAMES, type ExitMultipleKind, type ScenarioName } from "../projection/projectionApi";
 import {
   KIND_LABEL,
@@ -13,8 +13,8 @@ import {
   type ScenarioForm,
 } from "../projection/projectionForm";
 
-// The wire shapes of a Suggestion (README, "The API"): one JSON event a line. Decimals and raw
-// values, as everywhere on the wire (ADR 0011).
+// The wire shapes of a Suggestion and a Review (README, "The API"): one JSON event a line.
+// Decimals and raw values, as everywhere on the wire (ADR 0011).
 
 /** The guesses the AI proposes a figure for: never a Base Fact, never the Horizon (ADR 0012). */
 export type Guess = Exclude<ScenarioField, "horizon">;
@@ -27,6 +27,25 @@ export type ProposedFigure = {
   rationale: string;
   basis: "sourced" | "filedFigures" | "generalKnowledge";
   sources: string[];
+  /** A Review's alone: what it makes of the user's figure. */
+  verdict?: Verdict;
+};
+
+/**
+ * A Review's word on one of the user's figures: it returns it unchanged, offers its own, or fills
+ * a field the user left blank.
+ */
+export type Verdict = "agrees" | "disagrees" | "fillsBlank";
+
+/** Two kinds of request, one engine: a Review is also sent the user's assumptions (ADR 0012). */
+export type AiKind = "suggestion" | "review";
+
+/** One Scenario's guesses as a Review is sent them; null for a blank field. */
+export type SentAssumptions = {
+  growthRate: number | null;
+  futureNetMargin: number | null;
+  exitMultiple: { kind: ExitMultipleKind; value: number | null };
+  dilutionRate: number | null;
 };
 
 export type ProposalEvent = {
@@ -56,12 +75,19 @@ export type AiStreamEvent =
 /** Why a request ended with no proposal, each told plainly. */
 export type Failure = "error" | "declined" | "unavailable" | { resetsAt: string };
 
-export type AiRequestBody = { kind: "suggestion"; horizons: Record<ScenarioName, number | null> };
+type Horizons = Record<ScenarioName, number | null>;
+
+export type AiRequestBody =
+  | { kind: "suggestion"; horizons: Horizons }
+  | { kind: "review"; horizons: Horizons; assumptions: Record<ScenarioName, SentAssumptions> };
 
 /** One proposed figure, by Scenario and guess. */
 export type FigureKey = `${ScenarioName}.${Guess}`;
 
 export const keyOf = (name: ScenarioName, guess: Guess): FigureKey => `${name}.${guess}`;
+
+/** A figure a Review agreed with: the user's own already, so Accept has nothing to write or tick. */
+const agreed = (figure: ProposedFigure) => figure.verdict === "agrees";
 
 /**
  * What the user has done with the proposal so far, page state only (ADR 0012): the figures taken
@@ -77,6 +103,7 @@ export type Taken = {
 
 export type Answered = {
   status: "done";
+  kind: AiKind;
   summary: string;
   proposal: ProposalEvent;
   taken: Taken;
@@ -84,9 +111,9 @@ export type Answered = {
 
 export type SuggestionState =
   | { status: "idle" }
-  | { status: "streaming"; summary: string; step: Step | null }
+  | { status: "streaming"; kind: AiKind; summary: string; step: Step | null }
   | Answered
-  | { status: "failed"; summary: string; failure: Failure };
+  | { status: "failed"; kind: AiKind; summary: string; failure: Failure };
 
 const NOTHING_TAKEN: Taken = { accepted: new Set(), edited: new Set(), added: new Set(), open: null };
 
@@ -103,10 +130,35 @@ const horizonOf = (scenario: ScenarioForm) => {
 };
 
 const horizonsOf = (form: ProjectionForm) =>
-  Object.fromEntries(SCENARIO_NAMES.map((name) => [name, horizonOf(form.scenarios[name])])) as AiRequestBody["horizons"];
+  Object.fromEntries(SCENARIO_NAMES.map((name) => [name, horizonOf(form.scenarios[name])])) as Horizons;
+
+/** A figure as a Review is sent it. One the field cannot read is sent blank, for the Review to fill. */
+const sentFigure = (scenario: ScenarioForm, guess: Guess) => {
+  const value = parseFigure(scenario[guess]);
+  return value === null || Number.isNaN(value) ? null : toWire(value, SCENARIO_UNITS[guess]);
+};
+
+const assumptionsOf = (form: ProjectionForm) =>
+  Object.fromEntries(
+    SCENARIO_NAMES.map((name) => {
+      const scenario = form.scenarios[name];
+      const sent: SentAssumptions = {
+        growthRate: sentFigure(scenario, "growthRate"),
+        futureNetMargin: sentFigure(scenario, "futureNetMargin"),
+        exitMultiple: { kind: scenario.kind, value: sentFigure(scenario, "exitMultiple") },
+        dilutionRate: sentFigure(scenario, "dilutionRate"),
+      };
+      return [name, sent];
+    }),
+  ) as Record<ScenarioName, SentAssumptions>;
+
+const bodyFor = (kind: AiKind, form: ProjectionForm): AiRequestBody =>
+  kind === "review"
+    ? { kind, horizons: horizonsOf(form), assumptions: assumptionsOf(form) }
+    : { kind, horizons: horizonsOf(form) };
 
 /**
- * A Suggestion for one Company, held in page state only: it is dropped on leaving the page, and
+ * A Suggestion or a Review for one Company, held in page state only: it is dropped on leaving the page, and
  * a request still running then is cancelled.
  */
 export function useSuggestion(ticker: string) {
@@ -117,33 +169,34 @@ export function useSuggestion(ticker: string) {
   useEffect(() => () => running.current?.abort(), []);
 
   const start = useCallback(
-    async (form: ProjectionForm) => {
+    async (form: ProjectionForm, kind: AiKind) => {
       if (running.current) return;
       const controller = new AbortController();
       running.current = controller;
-      setState({ status: "streaming", summary: "", step: null });
+      setState({ status: "streaming", kind, summary: "", step: null });
       let summary = "";
       let ended: SuggestionState | null = null;
       const failed = (failure: Failure = "error"): SuggestionState => ({
         status: "failed",
+        kind,
         summary,
         failure,
       });
 
       const take = (event: AiStreamEvent) => {
         if (event.type === "step") {
-          setState({ status: "streaming", summary, step: event.step });
+          setState({ status: "streaming", kind, summary, step: event.step });
         } else if (event.type === "summary") {
           summary += event.text;
-          setState({ status: "streaming", summary, step: null });
+          setState({ status: "streaming", kind, summary, step: null });
         } else if (event.type === "proposal") {
-          ended = { status: "done", summary, proposal: event, taken: NOTHING_TAKEN };
+          ended = { status: "done", kind, summary, proposal: event, taken: NOTHING_TAKEN };
         } else if (event.type === "failed") {
           ended = failed(event.reason);
         }
       };
 
-      const body: AiRequestBody = { kind: "suggestion", horizons: horizonsOf(form) };
+      const body = bodyFor(kind, form);
       try {
         // A `Request` built from the relative path, as the app's base query builds every other.
         const response = await fetch(
@@ -209,7 +262,9 @@ export function useSuggestion(ticker: string) {
   /** Note what `accept` wrote for these Scenarios; the form itself is the caller's to change. */
   const noteAccepted = useCallback((form: ProjectionForm, names: readonly ScenarioName[]) => {
     setState(retaking(({ proposal, taken }) => {
-      const keys = proposal.figures.filter((f) => names.includes(f.scenario)).map((f) => keyOf(f.scenario, f.guess));
+      const keys = proposal.figures
+        .filter((f) => names.includes(f.scenario) && !agreed(f))
+        .map((f) => keyOf(f.scenario, f.guess));
       const added = names.filter((name) => untouched(form.scenarios[name]));
       return {
         accepted: new Set([...taken.accepted, ...keys]),
@@ -260,15 +315,34 @@ const sameAsForm = (figure: ProposedFigure, scenario: ScenarioForm) =>
   (figure.guess !== "exitMultiple" || figure.multipleKind === scenario.kind);
 
 /**
+ * Whether the field still holds the figure a Review agreed with, as the Review was sent it: to the
+ * last digit typed, not as the page prints it, since 12.34 prints as 12.3. The API allows the same
+ * binary tail.
+ */
+const stillAgreed = (figure: ProposedFigure, scenario: ScenarioForm) => {
+  const given = sentFigure(scenario, figure.guess);
+  return (
+    given !== null &&
+    Math.abs(given - figure.value) <= 1e-9 * Math.max(1, Math.abs(given), Math.abs(figure.value)) &&
+    (figure.guess !== "exitMultiple" || figure.multipleKind === scenario.kind)
+  );
+};
+
+/**
  * Whether the column holds the Horizon its figures were proposed for. It may not: the request
  * could not send it (blank or mistyped), or the user changed it while the answer was written.
  */
 const sameHorizon = (proposal: ProposalEvent, name: ScenarioName, scenario: ScenarioForm) =>
   horizonOf(scenario) === proposal.horizons[name];
 
-/** The proposed figures still pencilled into a column: all of them, less those the user typed over. */
+/**
+ * The proposed figures still pencilled into a column that Accept would write: all of them, less
+ * those the user typed over and those a Review agreed with, which are the user's already.
+ */
 const marked = ({ proposal, taken }: Answered, name: ScenarioName) =>
-  proposal.figures.filter((figure) => figure.scenario === name && !taken.edited.has(keyOf(name, figure.guess)));
+  proposal.figures.filter(
+    (figure) => figure.scenario === name && !agreed(figure) && !taken.edited.has(keyOf(name, figure.guess)),
+  );
 
 /** A proposed net margin the calculator does not use: the Scenario is on price-to-sales. */
 export const notUsedOn = (field: ScenarioField, scenario: ScenarioForm) => field === "futureNetMargin" && scenario.kind === "ps";
@@ -286,10 +360,11 @@ export type Mark = {
 
 /**
  * The pencil mark under a field. A proposed figure is marked until the user types over it: an
- * arrow where it would change the field, an equals sign where it agrees, a tick once accepted. The
- * Horizon is not the AI's to propose, but Accept writes back the one the figures were proposed
- * for, so a column whose Horizon differs is marked too, and an added column says where its
- * Horizon came from.
+ * arrow where it would change the field, an equals sign where it agrees, a tick once accepted. A
+ * Review says so where it agrees, with a tick and "reasonable", and marks a figure for a field the
+ * user left blank with a plus. The Horizon is not the AI's to propose, but Accept writes back the
+ * one the figures were proposed for, so a column whose Horizon differs is marked too, and an added
+ * column says where its Horizon came from.
  */
 export function markFor(answered: Answered, name: ScenarioName, field: ScenarioField, scenario: ScenarioForm): Mark | null {
   const { proposal, taken } = answered;
@@ -312,8 +387,17 @@ export function markFor(answered: Answered, name: ScenarioName, field: ScenarioF
   const notUsed = notUsedOn(field, scenario);
   const unused = notUsed ? `; not used while ${SCENARIO_TITLE[name]} is on P/S` : "";
   const printed = proposedPrint(figure);
+  if (agreed(figure)) {
+    // Agreed with a figure the user has changed since: as typed over, with nothing to accept.
+    return stillAgreed(figure, scenario)
+      ? { text: "✓ reasonable", spoken: `AI Review: reasonable${unused}`, figure: key, quiet: true, notUsed }
+      : null;
+  }
   if (!sameAsForm(figure, scenario)) {
-    return { text: `→ ${printed}`, spoken: `AI proposes ${printed}${unused}`, figure: key, quiet: false, notUsed };
+    // Not once the user has filled the field in, as they may while the answer is written.
+    return figure.verdict === "fillsBlank" && scenario[field].trim() === ""
+      ? { text: `+ ${printed}`, spoken: `AI proposes ${printed} for the blank field${unused}`, figure: key, quiet: false, notUsed }
+      : { text: `→ ${printed}`, spoken: `AI proposes ${printed}${unused}`, figure: key, quiet: false, notUsed };
   }
   return taken.accepted.has(key)
     ? { text: "✓", spoken: `Accepted from the AI${unused}`, figure: key, quiet: true, notUsed }

@@ -2,7 +2,7 @@ import { HttpResponse, http, delay } from "msw";
 import { setupServer } from "msw/node";
 import { calculateProjection, type ProjectionOutputs } from "../projection/calculator";
 import { SCENARIO_NAMES } from "../features/projection/projectionApi";
-import type { AiRequestBody, AiStreamEvent, ProposalEvent } from "../features/ai/suggestion";
+import type { AiRequestBody, AiStreamEvent, ProposalEvent, SentAssumptions } from "../features/ai/suggestion";
 import type {
   Company,
   SaveProjectionRequest,
@@ -162,6 +162,23 @@ const aiProposal = (
     }),
   ),
 });
+
+/**
+ * The proposal as a Review of these assumptions: each figure with the verdict it has on the
+ * user's, as the API's check requires it.
+ */
+function reviewed(proposal: ProposalEvent, assumptions: Record<ScenarioName, SentAssumptions>): ProposalEvent {
+  return {
+    ...proposal,
+    figures: proposal.figures.map((figure) => {
+      const yours = assumptions[figure.scenario];
+      const given = figure.guess === "exitMultiple" ? yours.exitMultiple.value : yours[figure.guess];
+      const sameKind = figure.guess !== "exitMultiple" || yours.exitMultiple.kind === figure.multipleKind;
+      const verdict = given === null ? "fillsBlank" : given === figure.value && sameKind ? "agrees" : "disagrees";
+      return { ...figure, verdict };
+    }),
+  };
+}
 
 /** As the API's `Horizons.Resolve`: Base's, else the first present, else 5, and where each came from. */
 function resolveHorizons(sent: AiRequestBody["horizons"]): Pick<ProposalEvent, "horizons" | "horizonFrom"> {
@@ -333,7 +350,9 @@ const handlers = [
           : [
               { type: "summary" as const, text: "Apple's growth has slowed. " },
               { type: "summary" as const, text: "Services carry the margin." },
-              aiProposal(resolveHorizons(body.horizons)),
+              body.kind === "review"
+                ? reviewed(aiProposal(resolveHorizons(body.horizons)), body.assumptions)
+                : aiProposal(resolveHorizons(body.horizons)),
             ];
         for (const event of events) controller.enqueue(line(event));
         controller.close();

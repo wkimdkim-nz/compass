@@ -7,8 +7,9 @@ using Microsoft.Extensions.Options;
 namespace Compass.Api.Ai;
 
 /// <summary>
-/// A request for a Suggestion (ADR 0012): refused with a problem response before the model is
-/// reached, or counted and handed to the model, whose answer is streamed back.
+/// A request for a Suggestion or a Review (ADR 0012), through one engine: refused with a problem
+/// response before the model is reached, or counted and handed to the model, whose answer is
+/// streamed back.
 /// </summary>
 public sealed class AiSuggestions(
     IOptions<ClaudeOptions> options,
@@ -22,6 +23,7 @@ public sealed class AiSuggestions(
     {
         var errors = Validate(body);
         if (errors.Count > 0) return Results.ValidationProblem(errors);
+        var kind = body.Kind == "review" ? AiRequestKind.Review : AiRequestKind.Suggestion;
 
         // A key with nothing behind the port could not answer, so it is not set up either.
         var model = services.GetService<IAiModel>();
@@ -51,9 +53,10 @@ public sealed class AiSuggestions(
 
         var horizons = Horizons.Resolve(body.Horizons);
         var request = AiModelRequest.For(
-            AiRequestKind.Suggestion,
+            kind,
             found.Response,
-            horizons.ToDictionary(pair => pair.Key, pair => pair.Value.Years));
+            horizons.ToDictionary(pair => pair.Key, pair => pair.Value.Years),
+            kind == AiRequestKind.Review ? EveryScenario(body.Assumptions!) : null);
         var horizonFrom = horizons.ToDictionary(pair => pair.Key, pair => pair.Value.From);
         // Never under a second: at zero the stream would do nothing but send keep-alives.
         var keepAlive = TimeSpan.FromSeconds(Math.Max(1, options.Value.KeepAliveSeconds));
@@ -64,9 +67,27 @@ public sealed class AiSuggestions(
     private static Dictionary<string, string[]> Validate(AiRequestBody body)
     {
         var errors = new Dictionary<string, string[]>();
-        if (!string.Equals(body.Kind, "suggestion", StringComparison.Ordinal))
+        switch (body.Kind)
         {
-            errors["kind"] = ["The kind of request is suggestion."];
+            case "suggestion" when body.Assumptions is not null:
+                errors["assumptions"] = ["A Suggestion is not given the user's assumptions."];
+                break;
+            case "review" when body.Assumptions is null:
+                errors["assumptions"] = ["A Review is given the user's assumptions."];
+                break;
+            case "suggestion" or "review":
+                break;
+            default:
+                errors["kind"] = ["The kind of request is suggestion or review."];
+                break;
+        }
+        foreach (var (name, assumptions) in body.Assumptions ?? new Dictionary<string, UserAssumptions>())
+        {
+            if (!Scenario.Names.Contains(name)) errors[$"assumptions.{name}"] = ["A Scenario is named bear, base or bull."];
+            else if (assumptions?.ExitMultiple?.Kind is not (null or Scenario.Pe or Scenario.Ps))
+            {
+                errors[$"assumptions.{name}.exitMultiple.kind"] = ["The kind of exit multiple is pe or ps."];
+            }
         }
         foreach (var (name, horizon) in body.Horizons ?? new Dictionary<string, int?>())
         {
@@ -75,6 +96,14 @@ public sealed class AiSuggestions(
         }
         return errors;
     }
+
+    /// <summary>Every one of Bear, Base and Bull: one the page left out, or sent null, is all blanks.</summary>
+    private static Dictionary<string, UserAssumptions> EveryScenario(IReadOnlyDictionary<string, UserAssumptions> sent) =>
+        Scenario.Names.ToDictionary(
+            name => name,
+            name => sent.TryGetValue(name, out var assumptions) && assumptions is not null
+                ? assumptions
+                : new UserAssumptions(null, null, null, null));
 
     /// <summary>
     /// Counts the request against today's limit, if any of it is left, in one statement: so two
@@ -188,7 +217,7 @@ public sealed class AiSuggestions(
                 }
             }
 
-            if (AiAnswer.Check(reader.Document, request.Horizons, allowed, searched) is not { } checkedAnswer)
+            if (AiAnswer.Check(reader.Document, request.Horizons, allowed, searched, request.Assumptions) is not { } checkedAnswer)
             {
                 logger.LogWarning("The AI model's answer for {Ticker} failed the check and was not passed on.", request.Ticker);
                 await FailAsync("error");

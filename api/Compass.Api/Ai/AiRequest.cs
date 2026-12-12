@@ -1,12 +1,27 @@
 using Compass.Api.Data;
+using Compass.Api.Projections;
 using Compass.Api.Tickers;
 
 namespace Compass.Api.Ai;
 
-/// <summary>What the page sends to ask for a Suggestion. No text of the user's own reaches the model (ADR 0012).</summary>
-/// <param name="Kind"><c>suggestion</c>, the only kind accepted.</param>
+/// <summary>What the page sends to ask for a Suggestion or a Review. No text of the user's own reaches the model (ADR 0012).</summary>
+/// <param name="Kind"><c>suggestion</c> or <c>review</c>.</param>
 /// <param name="Horizons">The Horizon of each Scenario the user has one for, by name. A Scenario left out, or null, has none.</param>
-public sealed record AiRequestBody(string? Kind, IReadOnlyDictionary<string, int?>? Horizons);
+/// <param name="Assumptions">A Review's alone: the user's assumptions for each Scenario, by name.</param>
+public sealed record AiRequestBody(
+    string? Kind,
+    IReadOnlyDictionary<string, int?>? Horizons,
+    IReadOnlyDictionary<string, UserAssumptions>? Assumptions = null);
+
+/// <summary>
+/// One Scenario's guesses as the user has them, for a Review to comment on. Decimals (ADR 0011).
+/// A null figure is a blank field, which the Review proposes a figure for.
+/// </summary>
+public sealed record UserAssumptions(
+    double? GrowthRate,
+    double? FutureNetMargin,
+    ExitMultipleRequest? ExitMultiple,
+    double? DilutionRate);
 
 /// <summary>A Scenario's Horizon as decided, and where it came from.</summary>
 /// <param name="Years">The Horizon.</param>
