@@ -42,6 +42,9 @@ services:
       # neither belongs in source. Unset arrives here as blank, which the API treats as absent.
       Finnhub__ApiKey: ${FINNHUB_API_KEY:-}
       Edgar__ContactEmail: ${EDGAR_CONTACT_EMAIL:-}
+      # The Claude key (ADR 0012), the same way. Blank switches Suggest and Review off; set, every
+      # request is a real, paid call to Claude.
+      Claude__ApiKey: ${CLAUDE_API_KEY:-}
 
 volumes:
   compass-pgdata:

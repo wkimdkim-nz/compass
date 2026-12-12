@@ -129,7 +129,13 @@ Suggest and Review (ADR 0012) need a Claude API key, `Claude:ApiKey`, from `dotn
 locally like the Finnhub key. Without one the API still starts, **in every environment**, and
 reports the feature as not configured, so the buttons are switched off with the reason. No stub
 stands in for the model. The daily limit and the model settings sit beside it in `appsettings.json`
-under `Claude`. The test suite pins the key absent.
+under `Claude`. The test suite pins the key absent. From `api/Compass.Api`:
+
+```bash
+dotnet user-secrets set "Claude:ApiKey" "<your key>"
+```
+
+With a key, every Suggest or Review is a real, paid request to Claude: roughly US$0.20 each.
 
 To throw the database away: `docker compose down -v`.
 
@@ -259,22 +265,22 @@ behind it can come and go without CloudFront's configuration ever changing.
 The app stack is one `terraform apply` and it holds the database. That apply creates RDS, runs the
 migration task against it and waits for it to finish, and only then brings the service up — an
 ordering the dependency graph enforces rather than a sequence anyone is asked to remember. The
-master password is RDS's own and never enters Terraform state; the container receives exactly three
-injected secrets — `DB_USERNAME`, `DB_PASSWORD` and the Finnhub API key as `Finnhub__ApiKey` —
-fetched by the ECS agent because the application makes no AWS calls at all. The Finnhub key is set
-by hand in the foundation stack, once, and the EDGAR contact address is given to the apply;
-[`infra/README.md`](infra/README.md) says where.
+master password is RDS's own and never enters Terraform state; the container receives exactly four
+injected secrets — `DB_USERNAME`, `DB_PASSWORD`, the Finnhub API key as `Finnhub__ApiKey` and the
+Claude API key as `Claude__ApiKey` — fetched by the ECS agent because the application makes no AWS
+calls at all. The two API keys are set by hand in the foundation stack, once, and the EDGAR contact
+address is given to the apply; [`infra/README.md`](infra/README.md) says where.
 
 Then ask the deployed app whether it works. It is an HTTP client rather than a browser because
 nothing newly at risk out there is client-side — it is cookie attributes, the origin lock, cache
-behaviour and whether two secrets resolved, all of which curl asserts on more precisely than a
+behaviour and whether the secrets resolved, all of which curl asserts on more precisely than a
 rendered page can, and the SPA's own seam already owns the rest:
 
 ```bash
 scripts/smoke-deployed.sh
 ```
 
-Fifteen assertions, and [`infra/README.md`](infra/README.md) describes them — including the two
+Sixteen assertions, and [`infra/README.md`](infra/README.md) describes them — including the two
 results that read backwards, where the direct-origin assertion passes by *failing* and a cache hit
 on any `/api/*` response fails the whole run.
 

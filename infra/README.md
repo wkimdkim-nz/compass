@@ -66,7 +66,8 @@ find stale. **If `web/` has moved since the SPA was last published**, publish it
 `scripts/deploy-spa.sh` — or the browser pass exercises the old pages against the new API. **If
 `infra/foundation/` has moved**, plan it and apply whatever the plan shows; *Bringing the
 foundation stack up* says why an unapplied `outputs.tf` stops the app stack's plan. Then
-`scripts/verify-foundation.sh`, which also says whether the Finnhub key is still the placeholder.
+`scripts/verify-foundation.sh`, which also says whether the Finnhub or Claude key is still the
+placeholder.
 
 **2. Bring the ephemeral stack up.** One apply creates the database, runs the migration task
 against it, waits for that to finish and only then brings the service up — an ordering the
@@ -92,7 +93,7 @@ terraform -chdir=infra/app apply -var "image_tag=<tag>"
 Expect ten minutes or so, most of it RDS. It blocks until the service is *stable*, not merely
 created.
 
-**3. Ask the app whether it works.** Fifteen assertions, cheapest first, and the only automated seam
+**3. Ask the app whether it works.** Sixteen assertions, cheapest first, and the only automated seam
 against the deployed environment:
 
 ```bash
@@ -195,9 +196,22 @@ The same command replaces the key later. A running task does not notice — inje
 at task start — so follow a replacement with a rebuild of the app stack, or with
 `aws ecs update-service --force-new-deployment`.
 
+**Then set the Claude API key the same way.** Suggest and Review call Claude with it (ADR 0012).
+Terraform creates `compass/claude-api-key` and writes the same placeholder once. Create a key in
+the Anthropic console, under a workspace whose monthly spend limit is set (US$20 at the time of
+writing: the limit is the backstop ADR 0012 relies on), and hand it over on stdin as above:
+
+```bash
+aws secretsmanager put-secret-value --region ap-southeast-2 --secret-id compass/claude-api-key --secret-string file:///dev/stdin
+```
+
+Unlike the Finnhub key, the API runs without this one: the feature reports itself not configured.
+But the secret cannot be left on the placeholder, because the API counts any key as configured and
+would offer Suggest and Review, then fail every request at Anthropic.
+
 Then push an image — the next section — and only then verify. `verify-foundation.sh` asserts that
 the registry holds an image, so on a fresh stack it fails until one is there; it also fails while
-the Finnhub secret still holds the placeholder.
+the Finnhub or Claude secret still holds the placeholder.
 
 > ⚠️ **Re-apply the foundation after pulling a change to its `outputs.tf`** — the change that added
 > the Finnhub secret is one, and until it is applied the app stack cannot plan. Outputs are the app
@@ -322,11 +336,11 @@ message anywhere. Anything either task needs to reach Postgres belongs in those 
 
 ## What the container is given, and what it is not
 
-Exactly three values are injected as secrets. Two are `DB_USERNAME` and `DB_PASSWORD`, pulled key
+Exactly four values are injected as secrets. Two are `DB_USERNAME` and `DB_PASSWORD`, pulled key
 by key out of the RDS-managed secret with Secrets Manager's `<arn>:<json-key>::` selector. The rest
 of the connection string is a plain environment variable, and `DatabaseConnectionString.Resolve`
 joins them at startup through the same code path the local tests walk. The third is the Finnhub API
-key.
+key, and the fourth the Claude API key (*The Claude key*, below).
 
 ### The two market-data settings
 
@@ -354,11 +368,22 @@ task either talks to the real providers or is not healthy. Blank counts as absen
 are in the lists the service and the migration task share, and the migration task needs them too:
 `efbundle` boots the same host to find its `DbContext`, so it refuses to run on the same terms.
 
+### The Claude key
+
+| Configuration key | Environment variable | What it is | Deployed | Locally |
+|---|---|---|---|---|
+| `Claude:ApiKey` | `Claude__ApiKey` | The Claude API key Suggest and Review call with (ADR 0012) | Injected by the ECS agent from the foundation stack's `compass/claude-api-key` secret, found **by name**. The operator sets its value by hand — *Bringing the foundation stack up* | `dotnet user-secrets` |
+
+Held exactly as the Finnhub key is, and out of Terraform state the same way. It differs in one
+thing: absent or blank, it stops no environment. The API starts and reports Suggest and Review as
+not configured, and nothing stands behind the AI model port. The model settings beside it (model,
+effort, search cap, the allow-list) are in `appsettings.json` under `Claude`, not secrets.
+
 **The ECS agent fetches; the application does not.** There is no task role on any of these task
 definitions, so there is nothing for the application to assume — the absence of application-side AWS
 access is structural rather than a matter of discipline. The execution role carries
-`AmazonECSTaskExecutionRolePolicy` plus two inline policies, each `secretsmanager:GetSecretValue` on
-one secret ARN: the RDS-managed secret and the Finnhub key.
+`AmazonECSTaskExecutionRolePolicy` plus three inline policies, each `secretsmanager:GetSecretValue` on
+one secret ARN: the RDS-managed secret, the Finnhub key and the Claude key.
 
 > ⚠️ **The seven-day tripwire.** RDS rotates that managed secret every seven days by default,
 > injection happens **once** at task start, and AWS has no channel to push a new value into a
@@ -432,8 +457,8 @@ an alias (never a CNAME) at the apex, the SPA and its client-side routes over HT
 reaching the origin hostname with caching disabled and cookies forwarded, the network's two tiers
 routed the way their names claim, each security group admitting exactly one upstream, an image in
 ECR built for the architecture the task will run, CloudFront sending the origin header the
-secret holds, and the Finnhub secret holding something other than Terraform's placeholder — compared,
-never printed.
+secret holds, and the Finnhub and Claude secrets each holding something other than Terraform's
+placeholder — compared, never printed.
 
 The ephemeral stack has its own script, and it is the **only** automated seam against the deployed
 environment. Run it after the apply:
@@ -448,12 +473,14 @@ from CI later without being rewritten. It registers two throwaway users on a fre
 each run and **leaves them behind**: `terraform destroy` is the cleanup. The projection it saves is
 gone by the end only because the delete is under test.
 
-Fifteen assertions, cheapest first, each named for the silent failure it catches: the SPA loads; the
+Sixteen assertions, cheapest first, each named for the silent failure it catches: the SPA loads; the
 origin refuses direct access; `/api/health` returns 200; register returns 201 with `HttpOnly`,
 `Secure` and `SameSite=Lax` read off the raw header; the session check returns 200; a second user
 in a second cookie jar sees themselves on a cache miss; saving a projection returns 201 with the
 outputs the API recomputed; an unauthenticated call returns 401 with no `Location`; the ticker
-lookup returns AAPL's base facts from the real providers; the projection reads back as the saved
+lookup returns AAPL's base facts from the real providers; the AI availability read reports Suggest
+and Review as configured, which proves the Claude key reached the task without asking the model
+for anything; the projection reads back as the saved
 assumptions over a live price, and as a 404 to the second user; the list shows it to its owner and
 nothing to the second user; the delete is a 404 to the second user and a 204 to the owner; the list
 is then empty and the read a 404; and the session survives a forced redeployment. The lookup
