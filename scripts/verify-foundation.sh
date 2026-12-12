@@ -27,6 +27,9 @@ ORIGIN_SECRET_NAME="compass/cloudfront-origin-header"
 FINNHUB_SECRET_NAME="compass/finnhub-api-key"
 # What infra/foundation/finnhub-secret.tf creates the secret holding, until the operator sets it.
 FINNHUB_SECRET_PLACEHOLDER="placeholder-set-by-hand-after-apply"
+CLAUDE_SECRET_NAME="compass/claude-api-key"
+# What infra/foundation/claude-secret.tf creates that secret holding, until the operator sets it.
+CLAUDE_SECRET_PLACEHOLDER="placeholder-set-by-hand-after-apply"
 CONTAINER_PORT=8080
 DATABASE_PORT=5432
 
@@ -572,6 +575,21 @@ elif [[ -z "$finnhub_key" || "$finnhub_key" == "$FINNHUB_SECRET_PLACEHOLDER" ]];
     "it still holds Terraform's placeholder — set it with the put-secret-value command in infra/README.md"
 else
   pass "the secret ${FINNHUB_SECRET_NAME} holds a value that is not the placeholder"
+fi
+
+# 13. The Claude key, held the same way (ADR 0012). The API counts any key as configured, so a
+#     placeholder starts a task that offers Suggest and Review and fails every request at
+#     Anthropic, after counting it against the user's day. Compared, never printed.
+step "13. The Claude API key has been set by hand (catches: a deployed API offering Suggest and Review on the placeholder)"
+if ! claude_key="$(aws_read secretsmanager get-secret-value --region "$REGION" \
+  --secret-id "$CLAUDE_SECRET_NAME" --query SecretString --output text)"; then
+  fail "the secret ${CLAUDE_SECRET_NAME} can be read by name" \
+    "the app stack injects it into the task by name — apply the foundation stack to create it"
+elif [[ -z "$claude_key" || "$claude_key" == "$CLAUDE_SECRET_PLACEHOLDER" ]]; then
+  fail "the secret ${CLAUDE_SECRET_NAME} holds a key" \
+    "it still holds Terraform's placeholder — set it with the put-secret-value command in infra/README.md"
+else
+  pass "the secret ${CLAUDE_SECRET_NAME} holds a value that is not the placeholder"
 fi
 
 printf '\n'

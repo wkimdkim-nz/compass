@@ -5,7 +5,7 @@
 # This is the *only* automated seam against the deployed environment, and there is no second one.
 # It is an HTTP client rather than a browser on purpose: nothing newly at risk in a deployed
 # environment is client-side. What is new is header-level, DNS-level and networking-level — cookie
-# attributes, the origin lock, cache behaviour, whether two secrets resolved — and curl asserts on
+# attributes, the origin lock, cache behaviour, whether the secrets resolved — and curl asserts on
 # those far more precisely than a rendered page can. Client behaviour is already owned by the
 # SPA's own seam and is not re-tested here.
 #
@@ -118,7 +118,7 @@ apex="${apex%%/*}"
 ORIGIN_HOSTNAME="${ORIGIN_HOSTNAME:-api-origin.${apex}}"
 
 # The AWS session is a *precondition*, not an assertion, so it is checked here rather than being
-# discovered at assertion 15 after fourteen passes have already been printed. Same exit code as a
+# discovered at assertion 16 after fifteen passes have already been printed. Same exit code as a
 # missing command, for the same reason: it is a fact about this laptop, not about the deployment.
 command -v aws >/dev/null || { echo "missing required command: aws" >&2; exit 2; }
 aws() { command aws --region "$REGION" "$@"; }
@@ -373,7 +373,7 @@ pass "${email_b} sees themselves, X-Cache: ${x_cache}"
 #     `Trust Server Certificate=true` still holds against RDS's certificate, and that both database
 #     secrets resolved. All three fail as a 500 that names none of them. The figures are the vectors
 #     file's `pe-base-5y`, so the outputs that come back are known to the digit: X is (55/51)^5.
-#     Reading it back waits for assertion 10, because a read also asks the providers.
+#     Reading it back waits for assertion 11, because a read also asks the providers.
 step "POST /api/projections returns 201 with recomputed outputs (catches: migrations did not run, certificate trust, or an unresolved secret)"
 saved_growth="0.1"
 projection="$(jq -nc --arg ticker "$TICKER" --argjson cik "$TICKER_CIK" --argjson growth "$saved_growth" '{
@@ -432,7 +432,20 @@ figures_to="$(json '.baseFacts.figuresTo')"
 live_price="$(json '.baseFacts.currentPrice')"
 pass "$(json '.companyName') at ${live_price}, figures to ${figures_to}"
 
-# 10 — What assertion 7 wrote, read back the way the calculator page reads it: the saved
+# 10 — Suggest and Review are switched on: the task holds a Claude key. Read from the availability
+#      endpoint, which never reaches the model, and never by asking for a Suggestion — that would
+#      spend money and one of the user's requests on every run (#134). Without a key the API still
+#      starts and only reports the feature off (ADR 0012), so nothing earlier would notice.
+step "GET /api/ai/${TICKER}/availability reports Suggest and Review as configured (catches: the Claude key's secret not reaching the task)"
+if ! http GET "$base_url/api/ai/${TICKER}/availability" -b "$jar_a" -c "$jar_a"; then
+  fail "the AI availability read answers" "$(curl_failed)"
+fi
+[[ "$status" == "200" ]] || fail "GET /api/ai/${TICKER}/availability returns 200" "returned ${status}, body: $(head -c 300 "$body_path")"
+[[ "$(json '.configured')" == "true" ]] || fail "Suggest and Review are configured" \
+  "configured is $(json '.configured') — the task has no Claude:ApiKey: the Claude__ApiKey secret is not in the task definition, or holds nothing"
+pass "configured, $(json '.remaining') of $(json '.dailyLimit') requests left today"
+
+# 11 — What assertion 7 wrote, read back the way the calculator page reads it: the saved
 #      assumptions over live base facts. The price is the lookup's, not the 40 the save was
 #      computed against, which is the proof that no base fact was stored. The second user's 404 is
 #      the owner scoping, on the one route where a leak would show another user's thesis.
@@ -453,7 +466,7 @@ fi
   "returned ${status} to ${email_b}, who has saved nothing: $(head -c 300 "$body_path")"
 pass "${email_a}'s assumptions over a live price of ${live_price}; a 404 to ${email_b}"
 
-# 11 — The list the landing page and My projections both read. It is answered from the database
+# 12 — The list the landing page and My projections both read. It is answered from the database
 #      alone, so it is the one projection route a wrong owner filter would leak through *wholesale*:
 #      every user's tickers, not one. The second user, who has saved nothing, must see nothing.
 step "GET /api/projections lists the saved projection to its owner only (catches: a list route that is missing, or one that is not scoped to the caller)"
@@ -472,7 +485,7 @@ fi
   "${email_b} has saved nothing and was answered $(head -c 300 "$body_path") — the list is not scoped to the caller, or is not the array the contract promises"
 pass "${email_a} lists ${TICKER}; ${email_b} lists nothing"
 
-# 12 — The first DELETE of the run.
+# 13 — The first DELETE of the run.
 #      ⚠️ CloudFront answers a method its behaviour does not allow with a 403 of its own, before the
 #      origin sees it — so a narrowed `allowed_methods` on /api/* looks exactly like an authorisation
 #      bug. The second user tries first: a 404 there is the owner scoping on the route that destroys.
@@ -490,7 +503,7 @@ fi
   "returned ${status}, body: $(head -c 300 "$body_path")"
 pass "a 404 to ${email_b}, then a 204 to ${email_a}"
 
-# 13 — The 204 is the API's word; this is the database's. A delete that answered without removing
+# 14 — The 204 is the API's word; this is the database's. A delete that answered without removing
 #      the row would leave the projection on the landing page and in My projections after the toast
 #      said it was gone.
 step "The list is empty after the delete (catches: a delete that answers 204 and leaves the row)"
@@ -501,7 +514,7 @@ fi
 [[ "$(json 'tojson')" == "[]" ]] || fail "the owner's list is an empty array" "answered: $(head -c 300 "$body_path")"
 pass "${email_a} lists nothing"
 
-# 14 — The calculator's read is the other way a projection comes back: reopening the ticker. It
+# 15 — The calculator's read is the other way a projection comes back: reopening the ticker. It
 #      must now answer as it would for a ticker never saved, which is what puts the calculator back
 #      on the lookup's seeded scenarios rather than on the deleted assumptions.
 step "GET /api/projections/${TICKER} returns 404 after the delete (catches: the calculator reopening a deleted projection)"
@@ -529,7 +542,7 @@ running_tasks() {
   printf '%s' "$arns"
 }
 
-# 15 — The most expensive assertion, and the last, because it is the only one that changes the deployment.
+# 16 — The most expensive assertion, and the last, because it is the only one that changes the deployment.
 #
 #     A forced deployment starts a *second* task before the first is stopped — the service runs at
 #     desired count 1 with ECS's default minimum-healthy 100% — so the session issued by the old

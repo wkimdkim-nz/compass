@@ -37,8 +37,8 @@ resource "aws_iam_role_policy_attachment" "task_execution" {
 }
 
 # The database secret, named by its ARN rather than by a wildcard or a path prefix. With the Finnhub
-# key below, the blast radius of this deployment is exactly two credentials — which is the whole of
-# the argument for having the agent fetch them rather than the application.
+# and Claude keys below, the blast radius of this deployment is exactly three credentials — which is
+# the whole of the argument for having the agent fetch them rather than the application.
 #
 # ⚠️ No `kms:Decrypt` statement, and none is needed: RDS encrypts the managed secret with the
 # AWS-managed `aws/secretsmanager` key, which grants use through the calling service. A
@@ -71,4 +71,19 @@ resource "aws_iam_role_policy" "task_execution_finnhub_secret" {
   name   = "compass-finnhub-secret"
   role   = aws_iam_role.task_execution.id
   policy = data.aws_iam_policy_document.task_execution_finnhub_secret.json
+}
+
+# The Claude API key, from the foundation stack by name, under its own policy for the Finnhub key's
+# reason: one ARN and one reason each. The same AWS-managed key encrypts it, so no `kms:Decrypt`.
+data "aws_iam_policy_document" "task_execution_claude_secret" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [data.aws_secretsmanager_secret.claude_api_key.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "task_execution_claude_secret" {
+  name   = "compass-claude-secret"
+  role   = aws_iam_role.task_execution.id
+  policy = data.aws_iam_policy_document.task_execution_claude_secret.json
 }

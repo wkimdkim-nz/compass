@@ -1,6 +1,6 @@
 # ADR 0012 — An AI Suggestion and Review, on request, as a proposal with its reasons
 
-**Status:** Accepted (amended 2026-12-05)
+**Status:** Accepted (amended 2026-12-12)
 **Date:** 2026-12-04
 
 ## Context
@@ -61,6 +61,13 @@ Compass offers a **Suggestion** and a **Review** (glossary), under these rules.
   > than anything else on the list. The prototype did not try a path in the allow-list. If the
   > Claude API refuses one, the whole domain stays and the prompt tells the model to cite
   > transcripts only; a link the model relied on is never hidden.
+  >
+  > **Amended 2026-12-12 (the Claude adapter, #134).** The path stays, on the documentation and
+  > not yet on a live request: the search allow-list is `fool.com/earnings/call-transcripts`, and
+  > the prompt carries no transcripts-only instruction. The web search tool's documentation admits
+  > an entry as a domain with an optional path, matching the pages beneath it. A refused entry
+  > would be a 400 at request time, failing every request. The hand check on #134 is the first
+  > live request: if it is refused, the fallback above applies and this note is corrected.
 - Nothing that identifies the user is sent. The page says the figures go to Anthropic's Claude.
 
 **What it costs and who may use it**

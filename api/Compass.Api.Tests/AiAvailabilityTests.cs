@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Compass.Api.Tests;
 
@@ -47,6 +48,30 @@ public class AiAvailabilityTests(CompassApiFactory factory) : IClassFixture<Comp
         var body = await (await client.GetAsync("/api/ai/AAPL/availability")).Body();
 
         Assert.True(body.GetProperty("configured").GetBoolean());
+    }
+
+    [Fact]
+    public void With_no_claude_key_nothing_stands_behind_the_ai_model_port()
+    {
+        Assert.Null(factory.Services.GetService<IAiModel>());
+    }
+
+    [Fact]
+    public void With_a_claude_key_claude_stands_behind_the_ai_model_port()
+    {
+        var app = factory.WithWebHostBuilder(builder => builder.UseSetting(ClaudeOptions.ApiKeySetting, "not-a-real-key"));
+
+        Assert.IsType<ClaudeModel>(app.Services.GetService<IAiModel>());
+    }
+
+    [Fact]
+    public void The_shipped_allow_list_never_names_reuters_or_ap()
+    {
+        // Both block Anthropic's crawler, and the Claude API refuses a request that names either (ADR 0012).
+        var sources = factory.Services.GetRequiredService<IOptions<ClaudeOptions>>().Value.Sources;
+
+        Assert.NotEmpty(sources);
+        Assert.DoesNotContain(sources, source => source.Contains("reuters.com") || source.Contains("apnews.com"));
     }
 
     [Fact]

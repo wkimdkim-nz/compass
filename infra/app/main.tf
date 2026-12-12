@@ -39,6 +39,11 @@ data "aws_secretsmanager_secret" "finnhub_api_key" {
   name = local.foundation.finnhub_secret_name
 }
 
+# The Claude key, the same way and for the same reason: the ARN only, never the value.
+data "aws_secretsmanager_secret" "claude_api_key" {
+  name = local.foundation.claude_secret_name
+}
+
 locals {
   foundation = data.terraform_remote_state.foundation.outputs
 
