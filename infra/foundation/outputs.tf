@@ -98,3 +98,8 @@ output "finnhub_secret_name" {
   description = "The Secrets Manager name holding the Finnhub API key as a plain string, set by hand after apply. The app stack looks it up by name and injects it into the task; its value is in no state file."
   value       = aws_secretsmanager_secret.finnhub_api_key.name
 }
+
+output "claude_secret_name" {
+  description = "The Secrets Manager name holding the Claude API key as a plain string, set by hand after apply. The app stack looks it up by name and injects it into the task; its value is in no state file."
+  value       = aws_secretsmanager_secret.claude_api_key.name
+}

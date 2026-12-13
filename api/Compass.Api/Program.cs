@@ -72,7 +72,13 @@ builder.Services.AddMarketDataPorts(marketDataProviders);
 builder.Services.AddScoped<TickerLookup>();
 
 // Unlike the market-data settings above, a missing key stops no environment (ADR 0012).
-builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.SectionName));
+var claude = builder.Configuration.GetSection(ClaudeOptions.SectionName);
+builder.Services.Configure<ClaudeOptions>(claude);
+// Without a key nothing stands behind the AI model port, and the feature reports itself not configured.
+if (claude.Get<ClaudeOptions>() is { IsConfigured: true })
+{
+    builder.Services.AddSingleton<IAiModel, ClaudeModel>();
+}
 builder.Services.AddScoped<AiAvailability>();
 builder.Services.AddScoped<AiSuggestions>();
 

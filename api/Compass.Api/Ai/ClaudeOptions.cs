@@ -25,6 +25,12 @@ public sealed class ClaudeOptions
     /// <summary>The thinking effort asked of the model: <c>low</c>, <c>medium</c> or <c>high</c>.</summary>
     public string Effort { get; set; } = "";
 
+    /// <summary>
+    /// The most tokens one answer may take, adaptive thinking included. A measured answer took
+    /// under 5,000; the room is for the thinking.
+    /// </summary>
+    public int MaxTokens { get; set; }
+
     /// <summary>The most web searches one request may make.</summary>
     public int MaxSearches { get; set; }
 
